@@ -15,7 +15,7 @@ val app = router
 
 main()
   val table = app.compile().ok.get
-  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  val server = table.serve("127.0.0.1", 8080).ok.get
   println(s"listening on http://127.0.0.1:${server.port()}")
   server.join()
 
@@ -27,7 +27,7 @@ greets()
 
 @test("the getting-started server answers its curl lines as the page shows")
 startCurls()
-  val server = http.serve("127.0.0.1", 0, compiled(app).handle).ok.get
+  val server = compiled(app).serve("127.0.0.1", 0).ok.get
   defer server.shutdown()
   val base = s"http://127.0.0.1:${server.port()}"
   assertEq(http.get(base + "/greet/ada").ok.get.text, "hello, ada")

@@ -40,7 +40,7 @@ or write the line in `avin.hocon` yourself:
 
 ```hocon
 dependencies {
-  turbine { git = "github.com/turbineserver/turbine", version = "0.0.5" }
+  turbine { git = "github.com/turbineserver/turbine", version = "0.0.6" }
 }
 ```
 
@@ -72,20 +72,19 @@ the whole `ServerRequest` and answering a `Response` of its own making.
 `main.avin` serves it:
 
 ```avin
-import avin.net.http
 import hello_api.app
 
 main()
   val table = app.compile().ok.get
-  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  val server = table.serve("127.0.0.1", 8080).ok.get
   println(s"listening on http://127.0.0.1:${server.port()}")
   server.join()
 ```
 
 `compile()` turns the router into a route table, checking it as it goes: a malformed pattern, two
 routes that would match the same paths, or a handler that does not fit its route is reported here,
-before the server listens. The table's `handle` is what the engine's `serve` calls for each
-request. [Compiling and serving](/guide/serving/) shows how to report those problems rather than
+before the server listens. The table's `serve` listens and answers each request through the table.
+[Compiling and serving](/guide/serving/) shows how to report those problems rather than
 stop on them.
 
 ## Run it

@@ -9,10 +9,11 @@ A turbine application is made of three things, each a plain value:
 - a **router**, an immutable tree of routes, the middleware covering them, and other routers
   mounted under prefixes;
 - the **route table** that `compile()` makes of the tree, checked whole before it answers anything;
-- the table's **`handle`**, the `Handler` that Avin's HTTP engine calls for each request.
+- the table's **`serve`**, which serves it with Avin's HTTP engine, calling the table's `handle` for
+  each request.
 
 ```text
-router … → compile() → RouteTable → handle → http.serve
+router … → compile() → RouteTable → serve
 ```
 
 Everything a request meets on the way is decided when the table is compiled: which route answers
@@ -25,6 +26,7 @@ The pages follow that path. [Routers](/guide/routers/) declares routes;
 [mounting and scopes](/guide/mounting/) composes routers; [middleware](/guide/middleware/) wraps
 them; [typed handlers](/guide/typed-handlers/), [route data](/guide/route-data/) and
 [replies and errors](/guide/replies/) say what a handler reads and answers;
+[streamed request bodies](/guide/streaming/) read a large body as it arrives;
 [behind a reverse proxy](/guide/proxy/) and [compiling and serving](/guide/serving/) put it in
 production.
 

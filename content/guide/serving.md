@@ -1,7 +1,7 @@
 ---
 title: Compiling and serving
 summary: The route table, the problems compile reports, error pages, and handing the table to the server.
-weight: 9
+weight: 10
 ---
 
 ## Compiling
@@ -17,12 +17,11 @@ first, each a `RouteError` naming the full patterns of the routes it concerns:
 | `MalformedPattern` | An empty parameter name, a `*name` before the last segment, a name bound twice along the full pattern, or a pattern not beginning with `/`. |
 | `BadPrefix` | A mount prefix ending with `/` or holding a `*name`; the routes under it are left out. |
 | `BadMethod` | A method that is not an HTTP token. |
-| `HandlerMismatch` | A typed handler that does not fit its route; see [replies and errors](/guide/replies/#handlers-that-do-not-fit). |
+| `HandlerMismatch` | A typed handler that does not fit its route; see [replies and errors](/guide/replies/#handlers-that-do-not-fit), and [streamed bodies](/guide/streaming/#checked-before-serving) for a body read both whole and as it arrives. |
 
 A program reports them and stops, rather than serving a tree with a hole in it:
 
 ```avin
-import avin.net.http
 import avin.process
 import dev.turbineserver.turbine.{get, router}
 
@@ -37,16 +36,22 @@ main()
       for p in problems
         eprintln(p.message)
       process.exit(1)
-  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  val server = table.serve("127.0.0.1", 8080).ok.get
   server.join()
 ```
 
 ## Serving
 
-The table's `handle` is a `Handler`, the function Avin's HTTP engine takes: `http.serve(host, port,
-table.handle)` listens and answers every request through the table. Every connection and every
-request runs on a lightweight thread, so a handler may block on a database or another service
-without holding up the rest. A table is immutable and shared freely between those threads.
+`table.serve(host, port)` listens and answers every request through the table; `table.serveUnix(path)`
+does the same on a Unix socket. Both serve the table with the engine's `serve`, each setting as `serve`
+takes it, and hand it the table's `handle`, its `streamsBody` (which requests [stream their
+body](/guide/streaming/)) and its error page. Every connection and every request runs on a
+lightweight thread, so a handler may block on a database or another service without holding up the
+rest. A table is immutable and shared freely between those threads.
+
+The table's `handle` is the `Handler` the engine's `serve` takes, so `http.serve(host, port,
+table.handle)` serves it too, but reads every request body whole unless it is given `streamsBody =
+table.streamsBody` as well.
 
 Port `0` asks for any free port, and `server.port()` says which was given, which is how a test
 serves a table without choosing a port. To stop a server in the order a load balancer needs, see
@@ -78,8 +83,8 @@ Beside answering requests, a table says how it would answer one, and what it hol
 - `table.dispatch(request)` says how the table would answer without running anything: `Matched`
   with the route's full pattern and the parameters it binds, `MethodNotAllowed` with the methods
   that would be allowed, or `NotFound`.
-- `table.endpoints` lists every route with its method, full pattern, handler and the middleware
-  covering it, in the order the tree declares them.
+- `table.endpoints` lists every route with its method, full pattern, handler, the middleware
+  covering it and whether it `streams` its body, in the order the tree declares them.
 
 ```avin
 import avin.net.http.ServerRequest

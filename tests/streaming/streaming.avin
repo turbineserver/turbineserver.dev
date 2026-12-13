@@ -1,0 +1,91 @@
+module tests.streaming
+
+// The streamed-bodies page's examples, verbatim: a streaming route and a `BodyStream` route beside a
+// buffered one, a route data type holding a `BodyStream`, the endpoints that stream, and the
+// handlers `compile` refuses.
+import avin.net.http
+import avin.net.http.{Request, Response, ServerRequest}
+import dev.avinlang.json.JsonDecoder
+import dev.turbineserver.json_body.Json
+
+import dev.turbineserver.turbine.{
+  Bound, BodyStream, get, post, put, RouteData, Router, router, streaming, use, Middleware
+}
+
+import tests.{compiled, problemsOf}
+
+// An upload of up to 1 GiB, read 64 KiB at a time and never held whole.
+received(r: ServerRequest) -> Response
+  val body = r.bodyReader(1073741824)
+  var total = 0
+  loop
+    val piece = body.read(65536) match
+      Ok(bytes) -> bytes
+      Err(e) -> return Response.text(400, s"$e\n")
+    if piece.isEmpty then return Response.text(200, s"${r.param("name")}: $total bytes")
+    total += piece.length
+
+val uploads = router
+  streaming("PUT", "/files/:name", received)
+  post("/sizes", (s: BodyStream) -> s"${s.reader().readAll().ok.get.length} bytes")
+  get("/files", _ -> Response.text(200, "the files"))
+
+data Upload(@Bound id: long, body: BodyStream) derives RouteData
+
+val notes = router
+  put("/notes/:id", (u: Upload) -> s"${u.id}: ${u.body.reader().readAll().ok.get.length} bytes")
+
+val streamed = uploads.compile().ok.get.endpoints.filter(e -> e.streams).map(e -> s"${e.method} ${e.pattern}")
+
+data Note(text: string) derives JsonDecoder
+
+val both = router
+  post("/a", (n: Json[Note], s: BodyStream) -> "a")
+  post("/b", (s: BodyStream, t: BodyStream) -> "b")
+
+// What a middleware that reads `r.body` sees, as the length it answers beside the handler's own.
+val measuring: Middleware = h -> r -> h(r).withHeader("X-Seen", s"${r.body.length}")
+
+// Sends `body` as a request of `method` to `target` on a server running `router`, answering the status,
+// the body text and the `X-Seen` header.
+over(r: Router, method: string, target: string, body: string) -> string
+  val server = compiled(r).serve("127.0.0.1", 0).ok.get
+  defer server.shutdown()
+  val sent = http.send(Request(method, s"http://127.0.0.1:${server.port()}$target", [], body.utf8)).ok.get
+  s"${sent.status} ${sent.text.trim} ${sent.header("X-Seen")}"
+
+@test("the streaming route reads a body a piece at a time, the buffered one beside it unchanged")
+streamingRoutes()
+  assertEq(over(uploads, "PUT", "/files/a", "hello"), "200 a: 5 bytes None")
+  assertEq(over(uploads, "PUT", "/files/b", ""), "200 b: 0 bytes None")
+  assertEq(over(uploads, "GET", "/files", ""), "200 the files None")
+
+@test("a typed handler taking a BodyStream streams its route, alone or as a route data field")
+bodyStreamInputs()
+  assertEq(over(uploads, "POST", "/sizes", "twelve bytes"), "200 12 bytes None")
+  assertEq(over(notes, "PUT", "/notes/7", "abc"), "200 7: 3 bytes None")
+
+@test("the endpoints that stream are listed, a request the table answers 404 or 405 is not streamed")
+streamedEndpoints()
+  assertEq(streamed, ["PUT /files/:name", "POST /sizes"])
+  val table = compiled(uploads)
+  assert(table.streamsBody(ServerRequest("PUT", "/files/a")))
+  assert(!table.streamsBody(ServerRequest("GET", "/files")))
+  assert(!table.streamsBody(ServerRequest("PUT", "/nowhere")))
+  assert(!table.streamsBody(ServerRequest("DELETE", "/files/a")))
+
+@test("a middleware reading the body sees nothing on a streamed route and the whole body on a buffered one")
+middlewareSeesNothing()
+  val app = router
+    use(measuring)
+    streaming("PUT", "/up", r -> Response.text(200, "up"))
+    put("/whole", r -> Response.text(200, "whole"))
+  assertEq(over(app, "PUT", "/up", "abc"), "200 up Some(0)")
+  assertEq(over(app, "PUT", "/whole", "abc"), "200 whole Some(3)")
+
+@test("a handler reading the body whole and as it arrives, or as it arrives twice, is refused")
+streamingMismatches()
+  assertEq(
+    problemsOf(both),
+    "the route POST `/a` does not fit its handler: its handler reads the body both whole and as it arrives; the route POST `/b` does not fit its handler: its handler reads the body as it arrives in 2 inputs"
+  )

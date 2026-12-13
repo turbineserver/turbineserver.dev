@@ -12,7 +12,6 @@ does not fit its route before the server listens. Every connection and every req
 lightweight thread, so one process carries very heavy traffic.
 
 ```avin
-import avin.net.http
 import dev.turbineserver.turbine.{get, Middleware, router, scope, use}
 
 val stamped: Middleware = h -> r -> h(r).withHeader("X-Served-By", "turbine")
@@ -26,7 +25,7 @@ val app = router
 
 main()
   val table = app.compile().ok.get
-  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  val server = table.serve("127.0.0.1", 8080).ok.get
   server.join()
 ```
 

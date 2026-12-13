@@ -3,10 +3,17 @@ module tests.serving
 // The compiling-and-serving page's examples: a `main` reporting the problems `compile` finds, an
 // error page of its own, and the table asked how it would answer.
 import avin.net.http
-import avin.net.http.{Response, ServerRequest}
+import avin.net.http.{Request, Response, ServerRequest}
 import avin.process
-import dev.turbineserver.turbine.{get, Matched, MethodNotAllowed, NotFound, route, router, RouteTable}
+import dev.turbineserver.turbine.{get, Matched, MethodNotAllowed, NotFound, route, router, RouteTable, streaming}
 import tests.compiled
+
+// Says how much of a body arrived with the request's head (`body`) and how much through `bodyReader`.
+sizes(r: ServerRequest) -> Response =
+  Response.text(200, s"${r.body.length} ${r.bodyReader(1000).readAll().ok.get.length}")
+
+val streamed = router
+  streaming("PUT", "/up", sizes)
 
 val app = router
   get("/", () -> "hello")
@@ -19,7 +26,7 @@ main()
       for p in problems
         eprintln(p.message)
       process.exit(1)
-  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  val server = table.serve("127.0.0.1", 8080).ok.get
   server.join()
 
 jsonError(status: int) -> Response = Response.json(status, s"{\"status\": $status}")
@@ -52,10 +59,32 @@ servingDispatch()
 
 @test("the serving page's port 0: any free port, said by the server")
 servingPortZero()
-  val server = http.serve("127.0.0.1", 0, compiled(app).handle).ok.get
+  val server = compiled(app).serve("127.0.0.1", 0).ok.get
   defer server.shutdown()
   assert(server.port() > 0)
   assertEq(http.get(s"http://127.0.0.1:${server.port()}/users/7").ok.get.text, "user 7")
+
+@test("the serving page's table.serve gives the engine the table's error page")
+servingServeErrorPage()
+  val server = api.ok.get.serve("127.0.0.1", 0).ok.get
+  defer server.shutdown()
+  val missing = http.get(s"http://127.0.0.1:${server.port()}/nowhere").ok.get
+  assertEq(s"${missing.status} ${missing.text}", "404 {\"status\": 404}")
+
+@test(
+  "the serving page's http.serve of table.handle reads a streaming route's body whole; with streamsBody it does not"
+)
+servingHandleDirect()
+  val table = compiled(streamed)
+  assertEq(table.endpoints.map(e -> e.streams), [true])
+  val whole = http.serve("127.0.0.1", 0, table.handle).ok.get
+  defer whole.shutdown()
+  val live = http.serve("127.0.0.1", 0, table.handle, streamsBody = table.streamsBody).ok.get
+  defer live.shutdown()
+  val put1 = http.send(Request("PUT", s"http://127.0.0.1:${whole.port()}/up", [], "abc".utf8)).ok.get
+  assertEq(put1.text, "3 3")
+  val put2 = http.send(Request("PUT", s"http://127.0.0.1:${live.port()}/up", [], "abc".utf8)).ok.get
+  assertEq(put2.text, "0 3")
 
 @test("the serving page's compile reports every problem, not only the first")
 servingEveryProblem()
