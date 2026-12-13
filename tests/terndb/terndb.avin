@@ -1,55 +1,36 @@
 module tests.terndb
 
-// The terndb page's example, verbatim: a pool registered as a lifecycle service, handed to the
-// function that builds the router, typed handlers decoding rows into a derived type, and the pool's
-// ping as a readiness check. No connection is opened.
-import avin.threads.Atomic
+// The terndb page's example, verbatim: a pool as a lifecycle resource, handed to the function that
+// builds the router, typed handlers decoding rows into a derived type, and the pool's ping as a
+// readiness check. No connection is made.
 import avin.time.seconds
 import dev.avinlang.json.JsonEncoder
 import dev.turbineserver.health.{check, health, Health}
 import dev.turbineserver.json_body.Json
-import dev.turbineserver.turbine.{get, lifecycle, mount, router, Router, Service, StatusError}
+import dev.turbineserver.turbine.{get, lifecycle, mount, resource, Resource, router, Router, StatusError}
 import org.terndb.client.{FromRow, TernColumn, TernConfig, TernError, TernPool}
 
-// A TernDB pool as a lifecycle service: opened and pinged before the server listens, closed once it
+// A TernDB pool as a lifecycle resource: opened and pinged before the server listens, closed once it
 // has drained.
-class Database(val config: TernConfig): Service
-  private val current = Atomic[Option[TernPool]](None)
-
-  override name -> string = "terndb"
-
-  override start() -> Result[unit, string]
+database(config: TernConfig) -> Resource[TernPool] = resource(
+  "terndb",
+  () ->
     val pool = TernPool.open(config, maxSize = 8)
     pool.ping() match
-      Ok(_) ->
-        current.store(Some(pool))
-        Ok(())
+      Ok(_) -> Ok(pool)
       Err(e) ->
         pool.close()
-        Err(s"cannot reach TernDB: $e")
-
-  override stop() -> Result[unit, string]
-    current.swap(None) match
-      Some(pool) -> Ok(pool.close())
-      None -> Ok(())
-
-  // The pool, or the `503` a request meets before the service has started or after it has stopped.
-  pool() -> Result[TernPool, StatusError] = current.load() match
-    Some(p) -> Ok(p)
-    None -> Err(StatusError(503, "the database is not available"))
-
-  // Readiness: a pooled connection answers a ping.
-  ping() -> Result[unit, string] = pool() match
-    Ok(p) -> p.ping().mapErr(e -> s"$e")
-    Err(e) -> Err(e.detail)
+        Err(s"cannot reach TernDB: $e"),
+  pool -> Ok(pool.close())
+)
 
 data Product(id: long, @TernColumn("product_name") name: string, price: long) derives FromRow, JsonEncoder
 
 // A failed query is answered `502`; its reason is the operator's business, not the client's.
 unavailable(e: TernError) -> StatusError = StatusError(502, "the database did not answer")
 
-product(db: Database, id: long) -> Result[Json[Product], StatusError]
-  val pool = db.pool()?
+product(db: Resource[TernPool], id: long) -> Result[Json[Product], StatusError]
+  val pool = db.get()
   val result = pool.use(
     c -> c.sql("select id, product_name, price from products where id = $1", id)
   ).mapErr(unavailable)?
@@ -57,23 +38,23 @@ product(db: Database, id: long) -> Result[Json[Product], StatusError]
     Some(row) -> Ok(Json(row.decode[Product]().mapErr(unavailable)?))
     None -> Err(StatusError(404, s"there is no product $id"))
 
-products(db: Database) -> Result[Json[Vector[Product]], StatusError]
-  val pool = db.pool()?
+products(db: Resource[TernPool]) -> Result[Json[Vector[Product]], StatusError]
+  val pool = db.get()
   val result = pool.use(c -> c.sql("select id, product_name, price from products order by id")).mapErr(unavailable)?
   var found: Vector[Product] = []
   for row in result.rows
     found = found :+ row.decode[Product]().mapErr(unavailable)?
   Ok(Json(found))
 
-routes(db: Database, ops: Health) -> Router = router
+routes(db: Resource[TernPool], ops: Health) -> Router = router
   get("/products", () -> products(db))
   get("/products/:id", (id: long) -> product(db, id))
   mount("/", ops.routes())
 
 main()
-  val db = Database(TernConfig(socket = Some("/run/terndb.sock"), password = Some("secret")))
+  val db = database(TernConfig(socket = Some("/run/terndb.sock"), password = Some("secret")))
   val life = lifecycle([db], grace = seconds(5))
-  val ops = health(life, [check("terndb", () -> db.ping(), timeout = seconds(1))])
+  val ops = health(life, [check("terndb", () -> db.get().ping().mapErr(e -> s"$e"), timeout = seconds(1))])
   val table = routes(db, ops).compile().ok.get
   life.serve(table, "0.0.0.0", 8080) match
     Ok(_) -> ()
@@ -81,21 +62,21 @@ main()
 
 @test("the terndb page's example compiles into a route table without opening a connection")
 terndbExampleCompiles()
-  val db = Database(TernConfig(socket = Some("/nonexistent/terndb.sock")))
+  val db = database(TernConfig(socket = Some("/nonexistent/terndb.sock")))
   val life = lifecycle([db])
-  val ops = health(life, [check("terndb", () -> db.ping(), timeout = seconds(1))])
+  val ops = health(life, [check("terndb", () -> db.get().ping().mapErr(e -> s"$e"), timeout = seconds(1))])
   assert(routes(db, ops).compile().isOk)
 
-@test("before the service starts the pool is unavailable: a `503` for a handler and a failed readiness check")
+@test("before the resource opens it is not open and a handler's get traps naming it", should_trap: "terndb")
 terndbBeforeStart()
-  val db = Database(TernConfig(socket = Some("/nonexistent/terndb.sock")))
-  assertEq(db.pool().err.get.status, 503)
-  assert(db.ping().isErr)
-  assertEq(product(db, 1).err.get.status, 503)
+  val db = database(TernConfig(socket = Some("/nonexistent/terndb.sock")))
+  assert(!db.isOpen())
+  assert(db.current().isEmpty)
+  _ = products(db)
 
-@test("a service whose socket does not exist fails to start and stays unavailable")
+@test("a resource whose socket does not exist fails to open and stays closed")
 terndbStartFails()
-  val db = Database(TernConfig(socket = Some("/nonexistent/terndb.sock")))
+  val db = database(TernConfig(socket = Some("/nonexistent/terndb.sock")))
   assert(db.start().isErr)
-  assert(db.pool().isErr)
+  assert(!db.isOpen())
   assert(db.stop().isOk)

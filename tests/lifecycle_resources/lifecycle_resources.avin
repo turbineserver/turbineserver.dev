@@ -1,0 +1,100 @@
+module tests.lifecycle_resources
+
+// The lifecycle page's Resources example, verbatim, then what the page says of it: the order resources
+// open and close in, `get()` inside and outside the open window, and a failed open.
+import avin.net.http
+import avin.threads.{Atomic, sleep, spawn}
+import avin.time.millis
+import dev.turbineserver.turbine.{get, lifecycle, resource, Resource, router, Router, service}
+
+import tests.compiled
+
+// A pool of connections to `url`, which refuses queries once it is closed.
+class ShopPool(val url: string): Sendable
+  private val closed = Atomic(false)
+
+  query(sql: string) -> string = if closed.load() then fail("the pool is closed") else s"the rows of $sql"
+
+  close() = closed.store(true)
+
+// What the shop knows at its start, read from the pool once it is open.
+data Catalogue(items: string)
+
+routes(db: Resource[ShopPool], catalogue: Resource[Catalogue]) -> Router = router
+  get("/items", () -> db.get().query("items"))
+  get("/catalogue", () -> catalogue.get().items)
+
+main()
+  val db = resource(
+    "db",
+    () -> Ok(ShopPool("postgres://localhost/shop")),
+    pool ->
+      pool.close()
+      Ok(())
+  )
+  val catalogue = resource("catalogue", () -> Ok(Catalogue(db.get().query("catalogue"))))
+  val life = lifecycle([db, catalogue, service("mailer", () -> Ok(()))])
+  val table = routes(db, catalogue).compile().ok.get
+  life.serve(table, "0.0.0.0", 8080) match
+    Ok(_) -> ()
+    Err(e) -> eprintln(e.message)
+
+shop() -> (Resource[ShopPool], Resource[Catalogue])
+  val db = resource("db", () -> Ok(ShopPool("postgres://localhost/shop")), pool -> Ok(pool.close()))
+  (db, resource("catalogue", () -> Ok(Catalogue(db.get().query("catalogue")))))
+
+@test("the page's shop serves its items and catalogue from resources, and the pool is closed once it stops")
+resourcesServe()
+  val (db, catalogue) = shop()
+  val life = lifecycle([db, catalogue, service("mailer", () -> Ok(()))], grace = millis(10), signals = [])
+  val table = compiled(routes(db, catalogue))
+  val port = Atomic(0)
+  val client = spawn(() ->
+    while !life.isReady() do sleep(millis(5))
+    val base = s"http://127.0.0.1:${port.load()}"
+    val answers = s"${http.get(base + "/items").ok.get.text} ${http.get(base + "/catalogue").ok.get.text}"
+    life.requestStop()
+    answers)
+  val ended = life.run(() ->
+    table.serve("127.0.0.1", 0) match
+      Ok(s) ->
+        port.store(s.port())
+        Ok(s)
+      Err(e) -> Err(e))
+  assertEq(client.join(), "the rows of items the rows of catalogue")
+  assert(ended.ok.get.drained)
+  assert(!db.isOpen())
+  assert(!catalogue.isOpen())
+
+@test("a resource opened after another reads it by get, and both are closed in reverse after stopping")
+resourcesOrder()
+  val (db, catalogue) = shop()
+  assert(db.start().isOk)
+  assert(catalogue.start().isOk)
+  assertEq(catalogue.get().items, "the rows of catalogue")
+  assert(catalogue.stop().isOk)
+  assert(db.stop().isOk)
+  assert(!db.isOpen())
+
+@test("before it opens a resource is not open and has no current value")
+resourcesBeforeOpen()
+  val (db, _) = shop()
+  assert(!db.isOpen())
+  assert(db.current().isEmpty)
+
+@test("get outside the open window traps, naming the resource", should_trap: "db")
+resourcesGetTraps()
+  val (db, _) = shop()
+  _ = db.get()
+
+@test("a failed open is an Err with its reason and the resource stays closed")
+resourcesOpenFails()
+  val broken: Resource[ShopPool] = resource("db", () -> Err("no route to the database"))
+  assert(broken.start().isErr)
+  assert(!broken.isOpen())
+
+@test("a resource that opens a second time in the same run fails")
+resourcesOpenOnce()
+  val (db, _) = shop()
+  assert(db.start().isOk)
+  assert(db.start().isErr)
