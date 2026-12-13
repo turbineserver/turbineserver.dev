@@ -21,7 +21,7 @@ placed in.
 | [access-log](/addons/access-log/) | A line per request, and a request id. | `use(accessLog())` |
 | [compress](/addons/compress/) | `gzip` and `deflate` responses, compressed request bodies decoded. | `use(compress())` |
 | [metrics](/addons/metrics/) | Request counts and durations by route, for Prometheus. | `use(requests.middleware)` |
-| [health](/addons/health/) | Liveness and readiness routes, and a graceful drain. | `mount("/", ops.routes())` |
+| [health](/addons/health/) | Liveness and readiness routes that follow the lifecycle. | `mount("/", ops.routes())` |
 | [static](/addons/static/) | Files from a directory, with caching and ranges. | `get("/assets/*file", files(root))` |
 | [json-body](/addons/json-body/) | JSON request and response bodies for typed handlers. | `(u: Json[NewUser]) -> …` |
 
@@ -29,7 +29,7 @@ Each add-on's dependency line goes in the project's `avin.hocon` beside turbine'
 
 ```hocon
 dependencies {
-  turbine { git = "github.com/turbineserver/turbine", version = "0.0.9" }
+  turbine { git = "github.com/turbineserver/turbine", version = "0.0.10" }
   cors { git = "github.com/turbineserver/cors", version = "0.0.3" }
 }
 ```

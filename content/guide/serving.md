@@ -54,8 +54,11 @@ table.handle)` serves it too, but reads every request body whole unless it is gi
 table.streamsBody` as well.
 
 Port `0` asks for any free port, and `server.port()` says which was given, which is how a test
-serves a table without choosing a port. To stop a server in the order a load balancer needs, see
-the [health](/addons/health/) add-on's `drainOnSignal`.
+serves a table without choosing a port.
+
+For production, a server is served through a [`Lifecycle`](/guide/lifecycle/) instead: it starts the
+services the application needs before the server listens, stops the server in the order a load
+balancer needs on `SIGTERM` or `SIGINT`, and stops the services after the last request.
 
 ## Error pages
 

@@ -1,6 +1,6 @@
 ---
 title: Guide
-summary: Routers, patterns, mounting, middleware, typed handlers, serving and testing, in the order they build on each other.
+summary: Routers, patterns, mounting, middleware, typed handlers, serving, the lifecycle and testing, in the order they build on each other.
 weight: 2
 ---
 
@@ -28,8 +28,9 @@ them; [typed handlers](/guide/typed-handlers/), [route data](/guide/route-data/)
 [replies and errors](/guide/replies/) say what a handler reads and answers, and
 [errors](/guide/errors/) how every error is rendered;
 [streamed request bodies](/guide/streaming/) read a large body as it arrives;
-[behind a reverse proxy](/guide/proxy/) and [compiling and serving](/guide/serving/) put it in
-production, and [testing](/guide/testing/) asks the table for responses without one.
+[behind a reverse proxy](/guide/proxy/), [compiling and serving](/guide/serving/) and
+[the application lifecycle](/guide/lifecycle/) put it in production, and [testing](/guide/testing/)
+asks the table for responses without one.
 
 The examples on each page build on those above them, each showing only the imports it adds, and
 every one of them is compiled and checked by this site's tests.

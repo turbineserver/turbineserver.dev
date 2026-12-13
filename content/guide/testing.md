@@ -1,7 +1,7 @@
 ---
 title: Testing
 summary: TestClient asks a compiled table for responses in one call, in-process or over a connection, with cookies kept between calls.
-weight: 12
+weight: 13
 ---
 
 `TestClient`, in `dev.turbineserver.turbine.testing`, asks a compiled table for responses in one

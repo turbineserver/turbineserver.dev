@@ -40,7 +40,7 @@ or write the line in `avin.hocon` yourself:
 
 ```hocon
 dependencies {
-  turbine { git = "github.com/turbineserver/turbine", version = "0.0.9" }
+  turbine { git = "github.com/turbineserver/turbine", version = "0.0.10" }
 }
 ```
 
@@ -85,7 +85,9 @@ main()
 routes that would match the same paths, or a handler that does not fit its route is reported here,
 before the server listens. The table's `serve` listens and answers each request through the table.
 [Compiling and serving](/guide/serving/) shows how to report those problems rather than
-stop on them.
+stop on them. A server that is to run in production is served through a
+[lifecycle](/guide/lifecycle/), which starts and stops the services it needs and drains on a signal;
+this `serve` is the plain form, for trying the API out.
 
 ## Run it
 
