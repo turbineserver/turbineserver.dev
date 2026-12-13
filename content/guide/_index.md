@@ -29,8 +29,9 @@ them; [typed handlers](/guide/typed-handlers/), [route data](/guide/route-data/)
 [errors](/guide/errors/) how every error is rendered;
 [streamed request bodies](/guide/streaming/) read a large body as it arrives;
 [behind a reverse proxy](/guide/proxy/), [compiling and serving](/guide/serving/) and
-[the application lifecycle](/guide/lifecycle/) put it in production, and [testing](/guide/testing/)
-asks the table for responses without one.
+[the application lifecycle](/guide/lifecycle/) put it in production,
+[an app backed by TernDB](/guide/terndb/) puts a database pool in that lifecycle, and
+[testing](/guide/testing/) asks the table for responses without one.
 
 The examples on each page build on those above them, each showing only the imports it adds, and
 every one of them is compiled and checked by this site's tests.
