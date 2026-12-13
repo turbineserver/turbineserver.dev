@@ -11,7 +11,7 @@ A handler parameter of type `Json[T]` is read from the request's body, decoded b
 
 ```hocon
 dependencies {
-  json-body { git = "github.com/turbineserver/json-body", version = "0.0.1" }
+  json-body { git = "github.com/turbineserver/json-body", version = "0.0.2" }
   json { git = "github.com/avin-lang/json", version = "0.0.5" }
 }
 ```
@@ -44,7 +44,8 @@ no position, so `id` above is still the first parameter of the pattern.
 The builder form takes the same handlers:
 
 ```avin
-val built = router().post("/users", (u: Json[NewUser]) -> Json(User(1, u.value.name), status = 201))
+val built = router()
+  .post("/users", (u: Json[NewUser]) -> Json(User(1, u.value.name), status = 201))
 ```
 
 ## Reading a body
@@ -76,7 +77,7 @@ its default, or `None` for an `Option`. A body larger than the server's `maxBody
 ## Replies
 
 `Json[T]` is a reply wherever `T` has a `JsonEncoder`: `value` encoded as compact JSON, of the type
-`application/json; charset=utf-8`, with the status `200`. **Another status** is the `status` field:
+`application/json`, with the status `200`. JSON has no charset parameter; it is always UTF-8. **Another status** is the `status` field:
 `Json(user, status = 201)`. `jsonReply(status, value)` is the same response for a handler that
 answers a `Response`.
 
@@ -93,7 +94,8 @@ impl Reply for Taken
   toReply() -> Response = Response.text(409, s"$name is taken\n")
 
 signUp(u: NewUser) -> Result[Json[User], Taken] =
-  if u.name == "root" then Err(Taken(u.name)) else Ok(Json(User(5, u.name), status = 201))
+  if u.name == "root" then Err(Taken(u.name))
+  else Ok(Json(User(5, u.name), status = 201))
 
 val signups = router
   post("/signups", (u: Json[NewUser]) -> signUp(u.value))

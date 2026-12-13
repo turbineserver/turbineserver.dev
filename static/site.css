@@ -2,4 +2,6 @@
 .juicerdocs-brand-logo { height: 1.75rem; width: 1.75rem; }
 .juicerdocs-hero .juicerdocs-hero-logo,
 .juicerdocs-page-splash .juicerdocs-hero-logo { width: 7rem; height: 7rem; max-width: 7rem; max-height: 7rem; }
+/* Code shows the characters a reader types: `->` and `==`, never ligatures drawn in their place. */
+code, pre, kbd, samp { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
 .juicerdocs-404-logo { width: 8rem; height: auto; }

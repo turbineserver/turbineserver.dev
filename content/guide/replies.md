@@ -34,7 +34,9 @@ impl Reply for BookError
     Withdrawn(title) -> Response.text(410, s"$title was withdrawn\n")
 
 findBook(id: long) -> Result[string, BookError] =
-  if id == 1 then Ok("Dune") else if id == 2 then Err(Withdrawn("Ubik")) else Err(NoSuchBook(id))
+  if id == 1 then Ok("Dune")
+  else if id == 2 then Err(Withdrawn("Ubik"))
+  else Err(NoSuchBook(id))
 
 findTitle(id: long) -> Option[string] = if id == 1 then Some("Dune") else None
 

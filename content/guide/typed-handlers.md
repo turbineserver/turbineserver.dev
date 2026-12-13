@@ -58,11 +58,11 @@ of its own:
 ```avin
 import avin.net.http.ServerRequest
 
+greeting(name: string, r: ServerRequest) -> string
+  s"hello, $name, from ${r.header("User-Agent").getOrElse("someone")}"
+
 val greetings = router
-  get(
-    "/greet/:name",
-    (name: string, r: ServerRequest) -> s"hello, $name, from ${r.header("User-Agent").getOrElse("someone")}"
-  )
+  get("/greet/:name", (name: string, r: ServerRequest) -> greeting(name, r))
 ```
 
 **A handler taking the request alone is the raw form**, and so answers a `Response`, not any reply:
@@ -77,7 +77,7 @@ val greetings = router
 import dev.turbineserver.turbine.PathRest
 
 val downloads = router
-  get("/files/*rest", (rest: PathRest) -> s"${rest.segments.length} segments: ${rest.text}")
+  get("/files/*rest", (p: PathRest) -> s"${p.segments.length} segments: ${p.text}")
 ```
 
 `/files/docs/guide.pdf` answers `2 segments: docs/guide.pdf`.
@@ -114,10 +114,13 @@ import dev.turbineserver.turbine.{FromBody, Input, Source}
 
 data Plain(text: string)
 
+isPlain(r: ServerRequest) -> bool
+  r.header("Content-Type").exists(t -> t.startsWith("text/plain"))
+
 impl Input for Plain
   static source() -> Source = FromBody
   static read(r: ServerRequest, param: string) -> Result[Plain, Response] =
-    if r.header("Content-Type").exists(t -> t.startsWith("text/plain")) then Ok(Plain(r.text))
+    if isPlain(r) then Ok(Plain(r.text))
     else Err(Response.text(415, "expected text/plain\n"))
 
 val memos = router

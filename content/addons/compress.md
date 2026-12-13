@@ -31,7 +31,8 @@ import dev.turbineserver.turbine.{get, post, router, scope, use}
 
 report(r: ServerRequest) -> Response = Response.json(200, "[" + "1, ".repeat(400) + "1]")
 
-upload(r: ServerRequest) -> Response = Response.text(200, s"received ${r.body.length} bytes")
+upload(r: ServerRequest) -> Response
+  Response.text(200, s"received ${r.body.length} bytes")
 
 val app = router
   get("/health", _ -> Response.text(200, "ok"))

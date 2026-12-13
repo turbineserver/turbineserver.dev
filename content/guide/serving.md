@@ -85,9 +85,11 @@ Beside answering requests, a table says how it would answer one, and what it hol
 import avin.net.http.ServerRequest
 import dev.turbineserver.turbine.{Matched, MethodNotAllowed, NotFound, RouteTable}
 
+shown(param: (string, string)) -> string = s"${param.0}=${param.1}"
+
 describe(table: RouteTable, method: string, target: string) -> string =
   table.dispatch(ServerRequest(method, target)) match
-    Matched(pattern, _, params) -> s"$pattern ${params.map((k, v) -> s"$k=$v").mkString(" ")}"
+    Matched(pattern, _, params) -> s"$pattern ${params.map(shown).mkString(" ")}"
     MethodNotAllowed(allow) -> s"405, allow ${allow.mkString(", ")}"
     NotFound -> "404"
 ```

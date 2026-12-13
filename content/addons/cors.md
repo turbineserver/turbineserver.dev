@@ -32,10 +32,14 @@ items(r: ServerRequest) -> Response = Response.text(200, "the items")
 
 saveItem(r: ServerRequest) -> Response = Response.text(200, s"saved ${r.param("id")}")
 
+val allowed = ["https://app.example"]
+
+val policy = Cors(origins = allowed, methods = ["GET", "PUT"], maxAge = Some(seconds(600)))
+
 val app = router
   get("/health", _ -> Response.text(200, "ok"))
   scope("/api")
-    use(cors(Cors(origins = ["https://app.example"], methods = ["GET", "PUT"], maxAge = Some(seconds(600)))))
+    use(cors(policy))
     get("/items", items)
     put("/items/:id", saveItem)
 

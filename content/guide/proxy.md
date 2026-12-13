@@ -10,15 +10,17 @@ headers too. `trustedProxies` takes the CIDR blocks the proxies' connections com
 believes the headers only from a peer in one of them:
 
 ```avin
-import avin.net.http.Response
+import avin.net.http.{Response, ServerRequest}
 import dev.turbineserver.turbine.{get, router, trustedProxies, use}
+
+whoami(r: ServerRequest) -> Response
+  val client = r.remote.getOrElse("-")
+  val host = r.host.getOrElse("-")
+  Response.text(200, s"$client ${r.scheme.getOrElse("http")} $host")
 
 val app = router
   use(trustedProxies(["10.0.0.0/8", "fd00::/8"]))
-  get(
-    "/whoami",
-    r -> Response.text(200, s"${r.remote.getOrElse("-")} ${r.scheme.getOrElse("http")} ${r.host.getOrElse("-")}")
-  )
+  get("/whoami", whoami)
 ```
 
 As a builder, `router().use(trustedProxies(["10.0.0.0/8", "fd00::/8"])).get("/whoami", whoami)`.

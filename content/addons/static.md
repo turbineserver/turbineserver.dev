@@ -28,9 +28,11 @@ import avin.net.http.Response
 import dev.turbineserver.static.{files, FileServer}
 import dev.turbineserver.turbine.{get, router}
 
+val assets = FileServer("public", cacheControl = Some("public, max-age=3600"))
+
 val app = router
   get("/health", _ -> Response.text(200, "ok"))
-  get("/assets/*file", files(FileServer("public", cacheControl = Some("public, max-age=3600"))))
+  get("/assets/*file", files(assets))
   get("/*page", files("site"))
 
 main()

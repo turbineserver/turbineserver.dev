@@ -13,7 +13,9 @@ items(r: ServerRequest) -> Response = Response.text(200, "the items")
 
 pingDatabase() -> Result[unit, string] = Ok(())
 
-val ops = health([check("db", () -> pingDatabase(), timeout = seconds(1))], ready = false)
+val db = check("db", () -> pingDatabase(), timeout = seconds(1))
+
+val ops = health([db], ready = false)
 
 val app = router
   get("/items", items)

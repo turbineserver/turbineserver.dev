@@ -19,7 +19,9 @@ val traced: Middleware = h -> r -> h(r).withHeader("X-Traced", "yes")
 
 forbidden() -> Response = Response.text(403, "admins only")
 
-val requireAdmin: Middleware = h -> r -> if r.header("X-Admin") == Some("yes") then h(r) else forbidden()
+isAdmin(r: ServerRequest) -> bool = r.header("X-Admin") == Some("yes")
+
+val requireAdmin: Middleware = h -> r -> if isAdmin(r) then h(r) else forbidden()
 
 stats(r: ServerRequest) -> Response = Response.text(200, "stats")
 
@@ -56,7 +58,8 @@ Middleware run in the order written, the first outermost, and a parent's outside
 ```avin
 wrap(label: string) -> Middleware = h -> r -> relabel(label, h(r))
 
-relabel(label: string, inner: Response) -> Response = Response.text(inner.status, s"$label(${inner.text})")
+relabel(label: string, inner: Response) -> Response
+  Response.text(inner.status, s"$label(${inner.text})")
 
 val layered = router
   use(wrap("outer"), wrap("inner"))

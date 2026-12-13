@@ -13,6 +13,6 @@ dependencies {
   compress { git = "github.com/turbineserver/compress", version = "0.0.1" }
   metrics { git = "github.com/turbineserver/metrics", version = "0.0.1" }
   rate-limit { git = "github.com/turbineserver/rate-limit", version = "0.0.1" }
-  json-body { git = "github.com/turbineserver/json-body", version = "0.0.1" }
+  json-body { git = "github.com/turbineserver/json-body", version = "0.0.2" }
   json { git = "github.com/avin-lang/json", version = "0.0.5" }
 }

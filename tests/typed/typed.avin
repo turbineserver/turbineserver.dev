@@ -12,14 +12,14 @@ val notes = router
   get("/users/:id/posts/:post", (id: long, post: int) -> s"post $post of user $id")
   post("/raw", r -> Response.text(201, r.text))
 
+greeting(name: string, r: ServerRequest) -> string
+  s"hello, $name, from ${r.header("User-Agent").getOrElse("someone")}"
+
 val greetings = router
-  get(
-    "/greet/:name",
-    (name: string, r: ServerRequest) -> s"hello, $name, from ${r.header("User-Agent").getOrElse("someone")}"
-  )
+  get("/greet/:name", (name: string, r: ServerRequest) -> greeting(name, r))
 
 val downloads = router
-  get("/files/*rest", (rest: PathRest) -> s"${rest.segments.length} segments: ${rest.text}")
+  get("/files/*rest", (p: PathRest) -> s"${p.segments.length} segments: ${p.text}")
 
 data Page(page: int = 1, size: int = 20) derives Query
 
@@ -31,10 +31,13 @@ val catalogue = router
 
 data Plain(text: string)
 
+isPlain(r: ServerRequest) -> bool
+  r.header("Content-Type").exists(t -> t.startsWith("text/plain"))
+
 impl Input for Plain
   static source() -> Source = FromBody
   static read(r: ServerRequest, param: string) -> Result[Plain, Response] =
-    if r.header("Content-Type").exists(t -> t.startsWith("text/plain")) then Ok(Plain(r.text))
+    if isPlain(r) then Ok(Plain(r.text))
     else Err(Response.text(415, "expected text/plain\n"))
 
 val memos = router

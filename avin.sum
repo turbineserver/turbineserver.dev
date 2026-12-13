@@ -9,3 +9,4 @@ github.com/turbineserver/rate-limit v0.0.1 sha256:6e05101c8f3b50ef1faac3c605df12
 github.com/avin-lang/resilience v0.0.1 sha256:b0943b1016a7acc713a41f528412c7d8fef5b755404b2c258adebc3703eb560e
 github.com/turbineserver/json-body v0.0.1 sha256:9a6197c234dca52a031424ed4723e828b9ded1521cff087ddbdb925177883450
 github.com/avin-lang/json v0.0.5 sha256:0ad20720f4bcc808ee6eaa4178734e35a687626e4392f5a3063858b804c58d7e
+github.com/turbineserver/json-body v0.0.2 sha256:6647783ed04b57447cf2ff25b2c632b55c2a9db544f3a76bd3598b7a12b046d8

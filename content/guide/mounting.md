@@ -14,7 +14,8 @@ and routers nest to any depth.
 import avin.net.http.{Response, ServerRequest}
 import dev.turbineserver.turbine.{get, mount, router, scope}
 
-comments(r: ServerRequest) -> Response = Response.text(200, s"comments on post ${r.param("post")}")
+comments(r: ServerRequest) -> Response
+  Response.text(200, s"comments on post ${r.param("post")}")
 
 val posts = router
   get("/", _ -> Response.text(200, "every post"))

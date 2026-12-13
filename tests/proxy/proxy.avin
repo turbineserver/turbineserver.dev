@@ -1,17 +1,19 @@
 module tests.proxy
 
 // The reverse-proxy page's examples: the client read from a trusted proxy and from no one else,
-// and the `TrustedProxies` and `Cidr` values asked directly.
+// in both forms, and the `TrustedProxies` and `Cidr` values asked directly.
 import avin.net.http.{Response, ServerRequest}
 import dev.turbineserver.turbine.{Cidr, get, router, trustedProxies, TrustedProxies, use}
 import tests.compiled
 
+whoami(r: ServerRequest) -> Response
+  val client = r.remote.getOrElse("-")
+  val host = r.host.getOrElse("-")
+  Response.text(200, s"$client ${r.scheme.getOrElse("http")} $host")
+
 val app = router
   use(trustedProxies(["10.0.0.0/8", "fd00::/8"]))
-  get(
-    "/whoami",
-    r -> Response.text(200, s"${r.remote.getOrElse("-")} ${r.scheme.getOrElse("http")} ${r.host.getOrElse("-")}")
-  )
+  get("/whoami", whoami)
 
 val proxies = TrustedProxies(["10.0.0.0/8", "2001:db8::/32"], maxHops = 8)
 
@@ -38,6 +40,15 @@ proxyWhoami()
   assertEq(
     table.handle(ServerRequest("GET", "/whoami", unknown, remote = Some("10.0.0.2"))).text,
     "10.0.0.2 http inner"
+  )
+
+@test("the reverse-proxy page's builder form believes the same proxy")
+proxyBuilder()
+  val table = compiled(router().use(trustedProxies(["10.0.0.0/8", "fd00::/8"])).get("/whoami", whoami))
+  val headers = [("X-Forwarded-For", "203.0.113.9"), ("X-Forwarded-Proto", "https"), ("Host", "inner")]
+  assertEq(
+    table.handle(ServerRequest("GET", "/whoami", headers, remote = Some("fd00::2"))).text,
+    "203.0.113.9 https inner"
   )
 
 @test("the reverse-proxy page's values asked directly")
