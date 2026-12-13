@@ -29,3 +29,5 @@ github.com/turbineserver/compress v0.0.3 sha256:4a6c63d2f45ddbded587ca8d0aeff4b1
 github.com/turbineserver/metrics v0.0.3 sha256:242b0b168d371fa7f9fc9aada3363f225788fc678473e4fe2c24b953a5234191
 github.com/turbineserver/rate-limit v0.0.3 sha256:b2ac2019ef2d6ddd64449842d980f7a4db6cd66147c9c379f7a5d55dd27130da
 github.com/turbineserver/json-body v0.0.4 sha256:38dd2d396b45bcaa7a125f70c00068977c5425eaf1e8c44fc63cf7763d53238c
+github.com/turbineserver/turbine v0.0.9 sha256:14e6ab54bf91cce4c32dd431099c61f90be447990238ba99c7a453bac81940a5
+github.com/turbineserver/json-body v0.0.5 sha256:63f595547457f2b55f73e5cc268054f1936a9916ae7b2784409a34a2515c98ce

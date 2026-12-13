@@ -1,0 +1,71 @@
+module tests.testing
+
+// The testing page's examples, verbatim: a client in-process and over a connection, and the cookies
+// a client keeps.
+import avin.net.http.{Response, ServerRequest}
+import dev.turbineserver.turbine.{ErrorFormat, errorFormat, get, post, router, Router, StatusError}
+import dev.turbineserver.turbine.testing.TestClient
+
+// Errors as one line, `error 404: no note 2`.
+val oneLine: ErrorFormat = (e, _) -> Response.text(e.status, s"error ${e.status}: ${e.detail}")
+
+// A handler with a bug.
+crash() -> string = fail("the cache is gone")
+
+val notes = router
+  errorFormat(oneLine)
+  get(
+    "/notes/:id",
+    (id: long) -> if id == 1 then Ok("milk") else Err[string, StatusError](StatusError(404, s"no note $id"))
+  )
+  post("/notes", (r: ServerRequest) -> Response.json(201, r.text))
+  get("/crash", () -> crash())
+
+@test("notes answer, refuse and trap in the format they set")
+notesAnswer()
+  val client = TestClient(notes.compile().ok.get)
+  assertEq(client.get("/notes/1").text, "milk")
+  assertEq(client.get("/notes/2").text, "error 404: no note 2")
+  assertEq(client.request("POST", "/notes").json("{\"text\":\"eggs\"}").send().status, 201)
+  assertEq(client.request("GET", "/notes/1").header("Accept", "text/plain").query("v", "2").send().status, 200)
+  val served = TestClient.served(notes.compile().ok.get)
+  defer served.close()
+  assertEq(served.get("/crash").text, "error 500: ")
+
+// Logging in sets a cookie, and `/me` echoes the cookies it was sent.
+val sessions: Router = router()
+  .post("/login", _ -> Response.text(200, "in").withHeader("Set-Cookie", "sid=abc; Path=/"))
+  .get(
+    "/me",
+    r -> Response.text(200, r.headers.filter(h -> h.0.equalsIgnoreCase("Cookie")).map(h -> h.1).mkString(" | "))
+  )
+
+@test("a cookie a response sets is sent with the requests after")
+sessionCookie()
+  val client = TestClient(sessions.compile().ok.get)
+  assertEq(client.get("/me").text, "")
+  client.request("POST", "/login").send()
+  assertEq(client.get("/me").text, "sid=abc")
+
+@test("a client made with cookies = false keeps none")
+cookiesOff()
+  val client = TestClient(sessions.compile().ok.get, cookies = false)
+  client.request("POST", "/login").send()
+  assertEq(client.get("/me").text, "")
+
+@test("the served client keeps cookies as the in-process one does")
+servedCookie()
+  val client = TestClient.served(sessions.compile().ok.get)
+  defer client.close()
+  client.request("POST", "/login").send()
+  assertEq(client.get("/me").text, "sid=abc")
+
+@test("the in-process client answers a request with the remote, form and body the builder sets")
+builderCalls()
+  val echo = router()
+    .post("/form", r -> Response.text(200, r.form().ok.get.value("name").getOrElse("-")))
+    .get("/remote", r -> Response.text(200, r.remote.getOrElse("-")))
+  val client = TestClient(echo.compile().ok.get)
+  assertEq(client.request("POST", "/form").form([("name", "Ada Lovelace")]).send().text, "Ada Lovelace")
+  assertEq(client.request("GET", "/remote").remote("10.1.2.3").send().text, "10.1.2.3")
+  assertEq(client.request("GET", "/remote").send().text, "127.0.0.1")

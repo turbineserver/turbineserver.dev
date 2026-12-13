@@ -6,6 +6,8 @@ import avin.net.http.{Response, ServerRequest}
 import dev.avinlang.json.{JsonDecoder, JsonEncoder}
 import dev.turbineserver.json_body.Json
 import dev.turbineserver.turbine.{errorFormat, get, post, put, Reply, router, StatusError}
+import dev.turbineserver.json_body.testing.jsonOf
+import dev.turbineserver.turbine.testing.TestClient
 import tests.{compiled, got, sent}
 
 data NewUser(name: string, email: string) derives JsonDecoder
@@ -83,3 +85,23 @@ jsonBodyFormattedRefusals()
   )
   assertEq(sent(table, "POST", "/users", "application/json", ada), "201 {\"id\":1,\"name\":\"Ada\"}")
   assert(sent(table, "POST", "/users", "application/json", "").startsWith("400 {\"error\":"))
+
+data Signup(name: string, email: string) derives JsonEncoder
+
+data Created(id: long, name: string) derives JsonDecoder
+
+val client = TestClient(api.compile().ok.get)
+val response = client.request("POST", "/users").withJson(Signup("Ada", "ada@example.com")).send()
+val created = jsonOf[Created](response)
+
+@test("the json-body page's testing example sends a value and reads the reply as a type")
+jsonBodyTesting()
+  assertEq(created.ok.get, Created(1, "Ada"))
+
+@test("jsonOf refuses a reply that is not JSON, and one that is not the type")
+jsonBodyTestingRefusals()
+  val plain = client.get("/nowhere")
+  assert(jsonOf[Created](plain).isErr)
+  assert(jsonOf[Created](Response.text(200, "hi")).isErr)
+  assert(jsonOf[Created](Response.json(200, "{\"id\":\"x\"}")).isErr)
+  assert(jsonOf[Created](Response.json(200, "")).isErr)

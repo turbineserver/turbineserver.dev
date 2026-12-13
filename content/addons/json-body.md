@@ -11,7 +11,7 @@ A handler parameter of type `Json[T]` is read from the request's body, decoded b
 
 ```hocon
 dependencies {
-  json-body { git = "github.com/turbineserver/json-body", version = "0.0.4" }
+  json-body { git = "github.com/turbineserver/json-body", version = "0.0.5" }
   json { git = "github.com/avin-lang/json", version = "0.0.5" }
 }
 ```
@@ -123,3 +123,28 @@ A `Json` input is read only for the routes whose handlers take one. A router's m
 refused body's `415` or `400` as it wraps the handler's reply, so an access log records it and a
 CORS middleware marks it; the format in scope renders the error before the middleware sees the
 response.
+
+## Testing
+
+The module `dev.turbineserver.json_body.testing` adds the typed side to turbine's
+[`TestClient`](/guide/testing/); a server never imports it. `withJson(value)` on a request sends a
+`JsonEncoder` value as compact JSON of the type `application/json`, and `jsonOf[T](response)`
+decodes a `Response` as a `T` with a `JsonDecoder`. It answers a `Result[T, BodyError]`:
+`UnsupportedType(found)` where the response's `Content-Type` is not JSON's, and `Malformed(error)`
+where the body is empty, is not JSON or is not a `T`, the error carrying the path to the value at
+fault.
+
+```avin
+import dev.turbineserver.json_body.testing.jsonOf
+import dev.turbineserver.turbine.testing.TestClient
+
+data Signup(name: string, email: string) derives JsonEncoder
+
+data Created(id: long, name: string) derives JsonDecoder
+
+val client = TestClient(api.compile().ok.get)
+val response = client.request("POST", "/users").withJson(Signup("Ada", "ada@example.com")).send()
+val created = jsonOf[Created](response)
+```
+
+Here `created` is `Ok(Created(1, "Ada"))`.
