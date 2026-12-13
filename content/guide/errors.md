@@ -1,0 +1,107 @@
+---
+title: Errors
+summary: StatusError, the error format that renders every error response, and how it is scoped.
+weight: 8
+---
+
+## One shape, one renderer
+
+Every error response turbine makes is a `StatusError(status, detail, headers)`, rendered by one
+function, the router's `ErrorFormat`. That covers the table's `404` and `405`, a typed handler's
+input that does not read as its type (`400`, or an add-on's `415`), a `None` reply, an error a
+handler or a middleware answers, the `500` of a handler that traps, and the answers the server
+makes itself. A handler signals an error as a value, never by trapping.
+
+A `StatusError` is itself a reply, so a handler answers one directly, or as the error side of a
+`Result[T, StatusError]`, which ends the handler early with the error. `?` passes a parameter's
+`ParamError` on as a `400`, and a form's `FormError` as the status the engine gives it:
+
+```avin
+import avin.net.http.ServerRequest
+import dev.turbineserver.turbine.{get, router, StatusError}
+
+// The `n` query parameter halved; a missing or malformed one is a `400` by `?`.
+half(r: ServerRequest) -> Result[string, StatusError]
+  val n = r.queryAs[int]("n")?
+  if n % 2 != 0 then return Err(StatusError(422, s"$n is odd"))
+  Ok(s"${n / 2}")
+
+val halves = router
+  get("/half", (r: ServerRequest) -> half(r))
+```
+
+`GET /half?n=8` answers `200` with `4`, `?n=7` answers `422` with `7 is odd`, and `?n=x` answers
+`400` with ``the query parameter `n` is `x`, which is not an int``.
+
+## The error format
+
+A format is a function from the error and the request (`None` for an answer the server makes
+itself) to the response's headers and body. `errorFormat` sets one on a router, in either form, and a
+middleware or a raw handler answers an error through `errorResponse(request, error)`, which renders
+it in the format in scope for the request:
+
+```avin
+import avin.net.http.Response
+import dev.turbineserver.turbine.{ErrorFormat, errorFormat, errorResponse, get, Middleware, mount, router, use}
+
+// The name of user `id`, or a `404` saying which user there is none of.
+userName(id: long) -> Result[string, StatusError] =
+  if id == 1 then Ok("ada") else Err(StatusError(404, s"there is no user $id"))
+
+// Errors as one line, `error 404: there is no user 7`.
+val oneLine: ErrorFormat = (e, _) -> Response.text(e.status, s"error ${e.status}: ${e.detail}")
+
+// A `401` with a challenge, in whatever format the request's router renders errors in.
+val requireKey: Middleware = h -> r ->
+  if r.header("X-Key").isDefined then h(r)
+  else errorResponse(r, StatusError(401, "an API key is required").withHeader("WWW-Authenticate", "Key"))
+
+val api = router
+  errorFormat(oneLine)
+  use(requireKey)
+  get("/users/:id", (id: long) -> userName(id))
+
+val site = router
+  get("/", () -> "home")
+  mount("/api", api)
+```
+
+As a builder, `router().errorFormat(oneLine).use(requireKey).get("/users/:id", (id: long) -> userName(id))`.
+
+Here, given an `X-Key`, `/api/users/7` answers `404` with `error 404: there is no user 7`,
+`/api/users/x` `400` with ``error 400: the route parameter `id` is `x`, which is not a long``, and
+`/api/nothing` `404` with `error 404: `. Without one, anything under `/api` answers `401` with
+`error 401: an API key is required` and `WWW-Authenticate: Key`. And `/nothing` answers a plain `404`.
+
+A `StatusError`'s detail is a sentence for the client. Its headers are sent whatever the format
+answers, in place of any of the same name the format gave, so a custom format never loses a `405`'s
+`Allow`; the status and reason phrase are always the error's.
+
+## Where a format applies
+
+`errorFormat` is scoped as [`use`](/guide/middleware/) is: it renders the errors of its router's
+subtree. Every router mounted under it that sets none of its own takes it, and the root's renders
+where no router sets one. When the root sets none either, the default is `plainErrors`: the detail as
+plain text, or the reason phrase where there is none.
+
+Every middleware covering a route renders in the route's format, the root's `requireKey` included, so
+a request is answered in one format however far out the error is made. A `404` or `405` takes the
+format as it takes the middleware: that of the router at the most specific prefix the path reaches,
+or of every route matching the path, and where several routers stand there, only one they share.
+
+## Traps
+
+A handler that traps is answered `500` in its route's format, and the trap's message is never sent:
+it is the server's to log. Turbine renders it through the failure observer it registers last, just
+before the handler, so a middleware's own `onFailed` observer sees the rendered `500`. A middleware
+that traps before calling its handler is answered by the server's own `500`, which `table.serve`
+renders in the root's format, as it does every answer the server makes before a route has the request
+(`408`, `413`). The table's `errorPage` is that rendering, for [serving](/guide/serving/#error-pages)
+`handle` with the engine's `serve` directly.
+
+## Other formats
+
+A format such as RFC 9457's `application/problem+json` is an add-on's value of `ErrorFormat`, not
+core's. The add-ons that refuse a request, [json-body](/addons/json-body/),
+[rate-limit](/addons/rate-limit/) and [static](/addons/static/), raise `StatusError`s, so they take
+whatever format the application sets.

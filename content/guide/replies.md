@@ -14,6 +14,7 @@ makes. turbine gives these:
 | `Response` | Itself. |
 | `string` | `200`, with the text as a plain-text body. |
 | `unit` | `204`, with no body. |
+| `StatusError` | That error, rendered by the router's error format; see [errors](/guide/errors/). |
 | `Option[T]` | `T`'s reply, or `404` where it is `None`. |
 | `Result[T, E]`, both replies | Whichever side it holds, answered as that side's reply. |
 
@@ -22,16 +23,16 @@ values, never by trapping:
 
 ```avin
 import avin.net.http.Response
-import dev.turbineserver.turbine.{delete, get, Reply, router}
+import dev.turbineserver.turbine.{delete, get, Reply, router, StatusError}
 
 data BookError
   NoSuchBook(id: long)
   Withdrawn(title: string)
 
 impl Reply for BookError
-  toReply() -> Response = self match
-    NoSuchBook(id) -> Response.text(404, s"no book $id\n")
-    Withdrawn(title) -> Response.text(410, s"$title was withdrawn\n")
+  toReply() -> Result[Response, StatusError] = self match
+    NoSuchBook(id) -> Ok(Response.text(404, s"no book $id\n"))
+    Withdrawn(title) -> Ok(Response.text(410, s"$title was withdrawn\n"))
 
 findBook(id: long) -> Result[string, BookError] =
   if id == 1 then Ok("Dune")
@@ -63,7 +64,7 @@ the handler is not called; it is never a trap. A route parameter that is not a `
 the route parameter `id` is `abc`, which is not a long
 ```
 
-Query fields are answered the same way, naming the query parameter, and a body input answers what
+These `400`s are `StatusError`s, rendered by the router's [error format](/guide/errors/). Query fields are answered the same way, naming the query parameter, and a body input answers what
 its own `read` decides, such as a `415` for a content type it does not take.
 
 ## Handlers that do not fit

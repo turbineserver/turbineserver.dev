@@ -2,7 +2,6 @@ module tests.metrics
 
 // The metrics page's example, verbatim: requests counted by route, the unmatched one apart, and the
 // lines the page shows among the exposition.
-import avin.net.http
 import avin.net.http.{Response, ServerRequest}
 import dev.turbineserver.metrics.Metrics
 import dev.turbineserver.turbine.{get, put, router, scope, use}
@@ -23,7 +22,7 @@ val app = router
 
 main()
   val table = app.compile().ok.get
-  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  val server = table.serve("127.0.0.1", 8080).ok.get
   server.join()
 
 @test("the metrics page's exposition holds the lines it shows")

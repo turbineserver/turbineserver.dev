@@ -13,7 +13,7 @@ requests in flight finish, within a deadline.
 
 ```hocon
 dependencies {
-  health { git = "github.com/turbineserver/health", version = "0.0.2" }
+  health { git = "github.com/turbineserver/health", version = "0.0.3" }
 }
 ```
 
@@ -25,7 +25,6 @@ Source: [github.com/turbineserver/health](https://github.com/turbineserver/healt
 like any other:
 
 ```avin
-import avin.net.http
 import avin.net.http.{Response, ServerRequest}
 import avin.time.seconds
 import dev.turbineserver.health.{check, drainOnSignal, health}
@@ -45,7 +44,7 @@ val app = router
 
 main()
   val table = app.compile().ok.get
-  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  val server = table.serve("127.0.0.1", 8080).ok.get
   ops.setReady(true)
   _ = drainOnSignal(server, Some(ops), grace = seconds(5))
 ```
@@ -90,7 +89,7 @@ and `ready(request)` are the two handlers, for an application that declares the 
 ## Draining
 
 `drain(server, health = None, deadline = seconds(30), grace = Duration.Zero)` stops the server
-`http.serve` answered: `health`, where given, stops being ready; after `grace` the server stops
+`table.serve` answered: `health`, where given, stops being ready; after `grace` the server stops
 accepting; and the requests in flight are given `deadline` to finish. It answers whether every
 connection had ended by then. `drainOnSignal(server, health, deadline, grace, signals)` waits for
 `SIGTERM` or `SIGINT` (or the `signals` given), then drains.

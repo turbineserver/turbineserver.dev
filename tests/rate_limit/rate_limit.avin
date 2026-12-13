@@ -2,11 +2,10 @@ module tests.rate_limit
 
 // The rate-limit page's examples, verbatim: a burst under `/api`, logins limited apart, `/health`
 // not limited, and each client its own bucket behind a trusted proxy.
-import avin.net.http
 import avin.net.http.{Response, ServerRequest}
 import avin.time.{minutes, seconds}
 import dev.turbineserver.rate_limit.rateLimit
-import dev.turbineserver.turbine.{get, post, router, scope, trustedProxies, use}
+import dev.turbineserver.turbine.{errorFormat, get, post, router, scope, trustedProxies, use}
 import tests.{asked, compiled}
 
 items(r: ServerRequest) -> Response = Response.text(200, "the items")
@@ -24,11 +23,16 @@ val app = router
 
 main()
   val table = app.compile().ok.get
-  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  val server = table.serve("127.0.0.1", 8080).ok.get
   server.join()
 
 val proxied = router
   use(trustedProxies(["10.0.0.0/8"]))
+  use(rateLimit(10, seconds(1)))
+  get("/items", items)
+
+val limited = router
+  errorFormat((e, _) -> Response.text(e.status, s"error ${e.status}"))
   use(rateLimit(10, seconds(1)))
   get("/items", items)
 
@@ -56,3 +60,22 @@ rateLimitProxied()
     assertEq(from("203.0.113.1"), 200)
   assertEq(from("203.0.113.1"), 429)
   assertEq(from("203.0.113.2"), 200)
+
+@test("the rate-limit page's 429 is rendered by the router's error format, and keeps its Retry-After")
+rateLimitErrorFormat()
+  val table = compiled(limited)
+  for _ in 1 .. 10
+    assertEq(asked(table, "GET", "/items", []).status, 200)
+  val refused = asked(table, "GET", "/items", [])
+  assertEq(s"${refused.status} ${refused.text}", "429 error 429")
+  assert(refused.header("Retry-After").isDefined)
+  val plain = asked(compiled(proxied), "GET", "/nothing", [])
+  assertEq(plain.status, 404)
+
+@test("the rate-limit page's 429 is plain text where no format is set")
+rateLimitPlainError()
+  val table = compiled(app)
+  for _ in 1 .. 20
+    asked(table, "GET", "/api/items", [])
+  val refused = asked(table, "GET", "/api/items", [])
+  assertEq(s"${refused.status} ${refused.text.trim}", "429 Too Many Requests")

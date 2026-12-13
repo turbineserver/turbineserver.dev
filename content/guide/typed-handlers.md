@@ -113,10 +113,10 @@ answers `dune, at most 10`, while `/search` alone is a `400`, since `term` has n
 
 Core has no body codec of its own, so as to depend on nothing beyond Avin's standard library. A body
 input is a type that implements `Input` with the source `FromBody`: its `read` decodes the body, or
-answers the response the client gets where it cannot.
+answers the `StatusError` the client gets where it cannot, rendered by the router's [error format](/guide/errors/).
 
 ```avin
-import dev.turbineserver.turbine.{FromBody, Input, Source}
+import dev.turbineserver.turbine.{FromBody, Input, Source, StatusError}
 
 data Plain(text: string)
 
@@ -125,9 +125,9 @@ isPlain(r: ServerRequest) -> bool
 
 impl Input for Plain
   static source() -> Source = FromBody
-  static read(r: ServerRequest, param: string) -> Result[Plain, Response] =
+  static read(r: ServerRequest, param: string) -> Result[Plain, StatusError] =
     if isPlain(r) then Ok(Plain(r.text))
-    else Err(Response.text(415, "expected text/plain\n"))
+    else Err(StatusError(415, "expected text/plain"))
 
 val memos = router
   post("/memos/:id", (id: long, memo: Plain) -> s"memo $id: ${memo.text}")

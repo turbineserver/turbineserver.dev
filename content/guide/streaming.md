@@ -1,7 +1,7 @@
 ---
 title: Streamed request bodies
 summary: Routes that read a request's body a piece at a time instead of whole, the BodyStream input, which requests stream, and what a middleware sees.
-weight: 9
+weight: 10
 ---
 
 ## Whole by default

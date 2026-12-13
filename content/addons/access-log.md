@@ -10,7 +10,7 @@ answered it. Each request is given an id, which the handler reads and the client
 
 ```hocon
 dependencies {
-  access-log { git = "github.com/turbineserver/access-log", version = "0.0.2" }
+  access-log { git = "github.com/turbineserver/access-log", version = "0.0.3" }
 }
 ```
 
@@ -21,7 +21,6 @@ Source: [github.com/turbineserver/access-log](https://github.com/turbineserver/a
 `accessLog()` makes a `Middleware`, attached with `use` like any other:
 
 ```avin
-import avin.net.http
 import avin.net.http.{Response, ServerRequest}
 import dev.turbineserver.access_log.accessLog
 import dev.turbineserver.turbine.{get, put, router, scope, use}
@@ -39,7 +38,7 @@ val app = router
 
 main()
   val table = app.compile().ok.get
-  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  val server = table.serve("127.0.0.1", 8080).ok.get
   server.join()
 ```
 

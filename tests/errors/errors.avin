@@ -1,0 +1,87 @@
+module tests.errors
+
+// The errors page's examples, verbatim: `?` on a query parameter, an error format with a middleware
+// answering through `errorResponse`, mounted under a root with none, and the default plain format.
+import avin.net.http.{Response, ServerRequest}
+
+import dev.turbineserver.turbine.{
+  ErrorFormat, errorFormat, errorResponse, get, Middleware, mount, router, StatusError, use
+}
+
+import tests.{asked, compiled, got}
+
+half(r: ServerRequest) -> Result[string, StatusError]
+  val n = r.queryAs[int]("n")?
+  if n % 2 != 0 then return Err(StatusError(422, s"$n is odd"))
+  Ok(s"${n / 2}")
+
+val halves = router
+  get("/half", (r: ServerRequest) -> half(r))
+
+userName(id: long) -> Result[string, StatusError] =
+  if id == 1 then Ok("ada") else Err(StatusError(404, s"there is no user $id"))
+
+val oneLine: ErrorFormat = (e, _) -> Response.text(e.status, s"error ${e.status}: ${e.detail}")
+
+val requireKey: Middleware = h -> r ->
+  if r.header("X-Key").isDefined then h(r)
+  else errorResponse(r, StatusError(401, "an API key is required").withHeader("WWW-Authenticate", "Key"))
+
+val api = router
+  errorFormat(oneLine)
+  use(requireKey)
+  get("/users/:id", (id: long) -> userName(id))
+
+val site = router
+  get("/", () -> "home")
+  mount("/api", api)
+
+val built = router().errorFormat(oneLine).use(requireKey).get("/users/:id", (id: long) -> userName(id))
+
+val key = [("X-Key", "k")]
+
+@test("the errors page's `?` passes a query error on as a 400 and a StatusError as itself")
+errorsQuestionMark()
+  val table = compiled(halves)
+  assertEq(got(table, "/half?n=8"), "200 4")
+  assertEq(got(table, "/half?n=7"), "422 7 is odd")
+  assertEq(got(table, "/half?n=x"), "400 the query parameter `n` is `x`, which is not an int")
+  assertEq(got(table, "/half").startsWith("400 "), true)
+
+@test("the errors page's site: each answer it lists, in the api's format and the root's")
+errorsSite()
+  val table = compiled(site)
+  val ask = (target: string) -> asked(table, "GET", target, key)
+  assertEq(ask("/api/users/7").text, "error 404: there is no user 7")
+  assertEq(ask("/api/users/7").status, 404)
+  assertEq(
+    s"${ask("/api/users/x").status} ${ask("/api/users/x").text}",
+    "400 error 400: the route parameter `id` is `x`, which is not a long"
+  )
+  assertEq(s"${ask("/api/nothing").status} ${ask("/api/nothing").text}", "404 error 404: ")
+  assertEq(ask("/api/users/1").text, "ada")
+  assertEq(got(table, "/nothing"), "404 Not Found")
+
+@test("the errors page's middleware answers a 401 with its header, in the format in scope")
+errorsMiddleware()
+  val table = compiled(site)
+  val denied = asked(table, "GET", "/api/users/1", [])
+  assertEq(s"${denied.status} ${denied.text}", "401 error 401: an API key is required")
+  assertEq(denied.header("WWW-Authenticate"), Some("Key"))
+  assertEq(asked(table, "GET", "/", []).text, "home")
+
+@test("the errors page's builder form answers as the declarative one does")
+errorsBuilder()
+  val table = compiled(built)
+  assertEq(got(table, "/users/1"), "401 error 401: an API key is required")
+
+@test("the errors page's error headers survive the format: a 405 keeps its Allow")
+errorsAllow()
+  val table = compiled(site)
+  val wrong = asked(table, "POST", "/api/users/1", key)
+  assertEq(
+    s"${wrong.status} ${wrong.text.startsWith("error 405")} ${wrong.header("Allow")}",
+    "405 true Some(GET, HEAD)"
+  )
+  val plain = asked(table, "POST", "/", [])
+  assertEq(s"${plain.status} ${plain.text.trim} ${plain.header("Allow")}", "405 Method Not Allowed Some(GET, HEAD)")

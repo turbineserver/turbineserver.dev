@@ -2,7 +2,6 @@ module tests.cors
 
 // The cors page's example, verbatim: the preflight answered by the middleware, the `PUT` marked,
 // `/health` left alone.
-import avin.net.http
 import avin.net.http.{Response, ServerRequest}
 import avin.time.seconds
 import dev.turbineserver.cors.{cors, Cors}
@@ -26,7 +25,7 @@ val app = router
 
 main()
   val table = app.compile().ok.get
-  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  val server = table.serve("127.0.0.1", 8080).ok.get
   server.join()
 
 @test("the cors page's example answers as the page says")

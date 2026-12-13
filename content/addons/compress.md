@@ -12,7 +12,7 @@ responses that carry a coding of their own.
 
 ```hocon
 dependencies {
-  compress { git = "github.com/turbineserver/compress", version = "0.0.2" }
+  compress { git = "github.com/turbineserver/compress", version = "0.0.3" }
 }
 ```
 
@@ -24,7 +24,6 @@ Source: [github.com/turbineserver/compress](https://github.com/turbineserver/com
 default one:
 
 ```avin
-import avin.net.http
 import avin.net.http.{Response, ServerRequest}
 import dev.turbineserver.compress.{compress, Compression}
 import dev.turbineserver.turbine.{get, post, router, scope, use}
@@ -43,7 +42,7 @@ val app = router
 
 main()
   val table = app.compile().ok.get
-  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  val server = table.serve("127.0.0.1", 8080).ok.get
   server.join()
 ```
 

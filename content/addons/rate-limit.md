@@ -11,7 +11,7 @@ the limiter is given a key of its own, such as an API key header.
 
 ```hocon
 dependencies {
-  rate-limit { git = "github.com/turbineserver/rate-limit", version = "0.0.2" }
+  rate-limit { git = "github.com/turbineserver/rate-limit", version = "0.0.3" }
 }
 ```
 
@@ -22,7 +22,6 @@ Source: [github.com/turbineserver/rate-limit](https://github.com/turbineserver/r
 `rateLimit(rate, per)` makes a `Middleware`, attached with `use` like any other:
 
 ```avin
-import avin.net.http
 import avin.net.http.{Response, ServerRequest}
 import avin.time.{minutes, seconds}
 import dev.turbineserver.rate_limit.rateLimit
@@ -43,7 +42,7 @@ val app = router
 
 main()
   val table = app.compile().ok.get
-  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  val server = table.serve("127.0.0.1", 8080).ok.get
   server.join()
 ```
 
@@ -64,7 +63,6 @@ Each `rateLimit` call makes buckets of its own; make a `RateLimiter` once and at
 | `key` | `clientAddress` | What a request's bucket is kept by: the client's address, or `""` for a request with none. |
 | `maxKeys` | `10000` | Buckets held at most. Making one more first forgets every bucket full again, and where none is, the one nearest to full. |
 | `clock` | `monotonic` | Where the time is read (`RateLimiter` only), so a test can move it itself. |
-| `errors` | `plainError` | The `ErrorPage` rendering the `429` (`RateLimiter` only); `Retry-After` is added to whatever it gives. |
 
 A `rate`, `burst` or `maxKeys` below one traps where the limiter is made, and so does a `per` too
 short to give each token a whole microsecond. `limiter.admit(key)` takes a token from `key`'s bucket
@@ -96,3 +94,19 @@ The middleware covers every request under the prefix where its router is mounted
 own `404` and `405` included: a request for a path or a method with no route takes a token like any
 other, so probing for paths is limited too. To limit the whole server, `use(rateLimit(…))` in the
 root router.
+
+## Error format
+
+The `429` is a turbine `StatusError` rendered through `errorResponse`, so it takes the `errorFormat` of
+the router whose subtree the request falls in, the same as every other error of the application, and
+`plainErrors` (the body `Too Many Requests`) where none is set. `Retry-After` is the error's own
+header, so it is sent whatever the format answers.
+
+```avin
+import dev.turbineserver.turbine.errorFormat
+
+val limited = router
+  errorFormat((e, _) -> Response.text(e.status, s"error ${e.status}"))
+  use(rateLimit(10, seconds(1)))
+  get("/items", items)
+```

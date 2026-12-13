@@ -3,7 +3,7 @@ module tests.typed
 // The typed-handlers page's examples: path inputs by position beside a raw route, the request as
 // an input, `PathRest`, query types and a body input.
 import avin.net.http.{Response, ServerRequest}
-import dev.turbineserver.turbine.{FromBody, get, Input, PathRest, post, Query, router, Source}
+import dev.turbineserver.turbine.{FromBody, get, Input, PathRest, post, Query, router, Source, StatusError}
 import tests.{compiled, got, sent}
 
 val notes = router
@@ -40,9 +40,9 @@ isPlain(r: ServerRequest) -> bool
 
 impl Input for Plain
   static source() -> Source = FromBody
-  static read(r: ServerRequest, param: string) -> Result[Plain, Response] =
+  static read(r: ServerRequest, param: string) -> Result[Plain, StatusError] =
     if isPlain(r) then Ok(Plain(r.text))
-    else Err(Response.text(415, "expected text/plain\n"))
+    else Err(StatusError(415, "expected text/plain"))
 
 val memos = router
   post("/memos/:id", (id: long, memo: Plain) -> s"memo $id: ${memo.text}")

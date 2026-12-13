@@ -3,7 +3,7 @@ module tests.replies
 // The replies page's examples: an error type with its own reply, an `Option`, a `unit`, and two
 // handlers that do not fit their routes, reported together.
 import avin.net.http.{Response, ServerRequest}
-import dev.turbineserver.turbine.{delete, get, Reply, router}
+import dev.turbineserver.turbine.{delete, get, Reply, router, StatusError}
 import tests.{compiled, got, problemsOf}
 
 data BookError
@@ -11,9 +11,9 @@ data BookError
   Withdrawn(title: string)
 
 impl Reply for BookError
-  toReply() -> Response = self match
-    NoSuchBook(id) -> Response.text(404, s"no book $id\n")
-    Withdrawn(title) -> Response.text(410, s"$title was withdrawn\n")
+  toReply() -> Result[Response, StatusError] = self match
+    NoSuchBook(id) -> Ok(Response.text(404, s"no book $id\n"))
+    Withdrawn(title) -> Ok(Response.text(410, s"$title was withdrawn\n"))
 
 findBook(id: long) -> Result[string, BookError] =
   if id == 1 then Ok("Dune")

@@ -11,7 +11,7 @@ A handler parameter of type `Json[T]` is read from the request's body, decoded b
 
 ```hocon
 dependencies {
-  json-body { git = "github.com/turbineserver/json-body", version = "0.0.3" }
+  json-body { git = "github.com/turbineserver/json-body", version = "0.0.4" }
   json { git = "github.com/avin-lang/json", version = "0.0.5" }
 }
 ```
@@ -56,19 +56,35 @@ is answered without reaching the handler where:
 | The request | Is answered |
 |---|---|
 | has no `Content-Type`, or one that is not JSON's | `415` |
-| has an empty body | `400`, `the body is empty` |
-| has a body that is not JSON | `400`, saying what was found where, with its `line` and `column` |
-| has a JSON body that is not a `T`: a field of the wrong type, a missing field, a value of the wrong shape | `400`, saying what is wrong, with the `path` to the value at fault |
+| has an empty body | `400`, `invalid JSON body: the body is empty` |
+| has a body that is not JSON | `400`, saying what was found and its `line` and `column` |
+| has a JSON body that is not a `T`: a field of the wrong type, a missing field, a value of the wrong shape | `400`, saying what is wrong, with the `path` to the value at fault and its `line` and `column` |
 
 **JSON's `Content-Type`** is `application/json`, or any `application/…+json` type
 (`application/merge-patch+json`, `application/vnd.example+json`), with any parameters and without
 regard to case. `application/jsonx`, `text/json` and `application/json-seq` are not JSON's. The type
-is judged before the body: an empty body of another type is `415`. A refusal is a JSON object:
+is judged before the body: an empty body of another type is `415`. A refusal is a turbine
+[`StatusError`](/guide/errors/) whose `detail` says what is wrong, and the router's `ErrorFormat`
+renders it as it renders every other error, in plain text unless the router sets another format.
+json-body writes no error body of its own. With the default format the bodies are:
 
 ```text
-{"error":"unsupported media type","detail":"expected application/json, found text/plain"}
-{"error":"invalid JSON body","detail":"expected a string, found a number","path":"name","line":1,"column":10}
+expected application/json, found text/plain
+invalid JSON body: expected a string, found a number at name (line 1, column 10)
 ```
+
+To answer them as JSON, set a format on the router:
+
+```avin
+import avin.net.http.Response
+import dev.turbineserver.turbine.errorFormat
+
+val formatted = router
+  errorFormat((e, _) -> Response.json(e.status, s"{\"error\":\"${e.detail}\"}"))
+  post("/users", (u: Json[NewUser]) -> Json(User(1, u.value.name), status = 201))
+```
+
+A `Json[T]` reply is not an error and no format touches it.
 
 Fields are read in any order, and a key no field has is skipped; a field absent from the body takes
 its default, or `None` for an `Option`. A body larger than the server's `maxBodyBytes` is answered
@@ -86,12 +102,12 @@ carrying its own status:
 
 ```avin
 import avin.net.http.Response
-import dev.turbineserver.turbine.Reply
+import dev.turbineserver.turbine.{Reply, StatusError}
 
 data Taken(name: string)
 
 impl Reply for Taken
-  toReply() -> Response = Response.text(409, s"$name is taken\n")
+  toReply() -> Result[Response, StatusError] = Ok(Response.text(409, s"$name is taken\n"))
 
 signUp(u: NewUser) -> Result[Json[User], Taken] =
   if u.name == "root" then Err(Taken(u.name))
@@ -105,4 +121,5 @@ val signups = router
 
 A `Json` input is read only for the routes whose handlers take one. A router's middleware wraps a
 refused body's `415` or `400` as it wraps the handler's reply, so an access log records it and a
-CORS middleware marks it.
+CORS middleware marks it; the format in scope renders the error before the middleware sees the
+response.

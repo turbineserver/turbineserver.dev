@@ -11,7 +11,7 @@ gauges and histograms beside them.
 
 ```hocon
 dependencies {
-  metrics { git = "github.com/turbineserver/metrics", version = "0.0.2" }
+  metrics { git = "github.com/turbineserver/metrics", version = "0.0.3" }
 }
 ```
 
@@ -23,7 +23,6 @@ A `Metrics` holds the request families. Its `middleware` is a `Middleware`, atta
 and its `handler` answers the exposition, given to a route:
 
 ```avin
-import avin.net.http
 import avin.net.http.{Response, ServerRequest}
 import dev.turbineserver.metrics.Metrics
 import dev.turbineserver.turbine.{get, put, router, scope, use}
@@ -43,7 +42,7 @@ val app = router
 
 main()
   val table = app.compile().ok.get
-  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  val server = table.serve("127.0.0.1", 8080).ok.get
   server.join()
 ```
 

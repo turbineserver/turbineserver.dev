@@ -11,7 +11,7 @@ itself. A path needs no `OPTIONS` route for its preflight to be answered.
 
 ```hocon
 dependencies {
-  cors { git = "github.com/turbineserver/cors", version = "0.0.2" }
+  cors { git = "github.com/turbineserver/cors", version = "0.0.3" }
 }
 ```
 
@@ -22,7 +22,6 @@ Source: [github.com/turbineserver/cors](https://github.com/turbineserver/cors).
 `cors(policy)` makes a `Middleware` from a `Cors` policy, attached with `use` like any other:
 
 ```avin
-import avin.net.http
 import avin.net.http.{Response, ServerRequest}
 import avin.time.seconds
 import dev.turbineserver.cors.{cors, Cors}
@@ -45,7 +44,7 @@ val app = router
 
 main()
   val table = app.compile().ok.get
-  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  val server = table.serve("127.0.0.1", 8080).ok.get
   server.join()
 ```
 

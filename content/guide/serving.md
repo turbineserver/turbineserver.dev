@@ -1,7 +1,7 @@
 ---
 title: Compiling and serving
 summary: The route table, the problems compile reports, error pages, and handing the table to the server.
-weight: 10
+weight: 11
 ---
 
 ## Compiling
@@ -59,20 +59,23 @@ the [health](/addons/health/) add-on's `drainOnSignal`.
 
 ## Error pages
 
-The bodies of the table's own `404` and `405` come from its error page, an `ErrorPage` from
-`avin.net.http`: a function from a status to a `Response`. `compile` takes one; the default,
-`plainError`, answers the status's reason phrase as plain text.
+The bodies of the table's own `404` and `405`, and of every other error, are rendered by the
+router's error format, which the [errors](/guide/errors/) page describes. The table's `errorPage`
+renders the answers the server makes before a route has the request (`408`, `413`) in the root's
+format; `table.serve` hands it to the engine, and a program serving `table.handle` with the engine's
+`serve` directly passes it as `errors = table.errorPage`.
 
 ```avin
 import avin.net.http.Response
+import dev.turbineserver.turbine.errorFormat
 
-jsonError(status: int) -> Response = Response.json(status, s"{\"status\": $status}")
-
-val api = app.compile(jsonError)
+val api = router
+  errorFormat((e, _) -> Response.json(e.status, s"{\"status\": ${e.status}}"))
+  get("/", () -> "hello")
 ```
 
 A `GET /nowhere` of `api`'s table answers `404` with `{"status": 404}`. The status is always the
-table's, whatever the page answers, and a `405` keeps its `Allow` header.
+error's, whatever the format answers, and a `405` keeps its `Allow` header.
 
 ## Asking the table
 

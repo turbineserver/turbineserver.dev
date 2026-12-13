@@ -1,7 +1,7 @@
 ---
 title: Behind a reverse proxy
 summary: Reading the client's address, scheme and host from the proxies you trust, and from no one else.
-weight: 8
+weight: 9
 ---
 
 A proxy in front of the server reports the client's address, scheme and host in `Forwarded`, or in

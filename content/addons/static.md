@@ -11,7 +11,7 @@ out of the directory is refused.
 
 ```hocon
 dependencies {
-  static { git = "github.com/turbineserver/static", version = "0.0.2" }
+  static { git = "github.com/turbineserver/static", version = "0.0.3" }
 }
 ```
 
@@ -23,7 +23,6 @@ Source: [github.com/turbineserver/static](https://github.com/turbineserver/stati
 a `*name` wildcard: the rest of the path that segment matches names the file.
 
 ```avin
-import avin.net.http
 import avin.net.http.Response
 import dev.turbineserver.static.{files, FileServer}
 import dev.turbineserver.turbine.{get, router}
@@ -37,7 +36,7 @@ val app = router
 
 main()
   val table = app.compile().ok.get
-  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  val server = table.serve("127.0.0.1", 8080).ok.get
   server.join()
 ```
 
@@ -65,7 +64,6 @@ its middleware, under a mount, or below a parameter (`/users/:id/files/*file`).
 | `cacheControl` | `None` | A `Cache-Control` sent with each file and each `304`. |
 | `types` | `MimeTypes.standard` | The content types of files, by extension. |
 | `chunkBytes` | `65536` | How much of a file is read at a time as it is sent. |
-| `errors` | `plainError` | The engine's `ErrorPage` rendering the answers for error statuses. |
 
 `MimeTypes.standard` knows the types of the web's pages, styles, scripts, data, images, fonts, audio,
 video and archives; `types.with("avin", "text/x-avin; charset=utf-8")` adds or replaces one.
@@ -84,3 +82,21 @@ video and archives; `types.with("avin", "text/x-avin; charset=utf-8")` adds or r
 
 The handler answers what its route matches. Middleware in the router or scope holding the route
 covers its answers, its errors among them. A path no route matches is the table's `404`.
+
+## Errors
+
+Every error the handler answers is a turbine `StatusError` rendered by the [errors](/guide/errors/)
+machinery: in the `errorFormat` of the router holding the route (a mounted router's own, else the one
+it is mounted in), and in `plainErrors` where the request has no router, as when the handler is called
+directly. The bodies are the format's; a `405` always carries `Allow: GET, HEAD` and a `416` its
+`Content-Range`, whatever the format answers.
+
+```avin
+import dev.turbineserver.turbine.errorFormat
+
+val formatted = router
+  errorFormat((e, _) -> Response.text(e.status, s"error ${e.status}"))
+  get("/assets/*file", files(assets))
+```
+
+Here a `POST /assets/app.css` is answered `405` with `error 405` and `Allow: GET, HEAD`.

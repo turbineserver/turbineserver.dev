@@ -2,7 +2,6 @@ module tests.access_log
 
 // The access-log page's example, verbatim: the `/api` scope logged and given request ids, `/health`
 // not.
-import avin.net.http
 import avin.net.http.{Response, ServerRequest}
 import dev.turbineserver.access_log.accessLog
 import dev.turbineserver.turbine.{get, put, router, scope, use}
@@ -21,7 +20,7 @@ val app = router
 
 main()
   val table = app.compile().ok.get
-  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  val server = table.serve("127.0.0.1", 8080).ok.get
   server.join()
 
 @test("the access-log page's example: the scope's requests carry an id back, `/health` does not")

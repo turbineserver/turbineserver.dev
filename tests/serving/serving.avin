@@ -5,7 +5,11 @@ module tests.serving
 import avin.net.http
 import avin.net.http.{Request, Response, ServerRequest}
 import avin.process
-import dev.turbineserver.turbine.{get, Matched, MethodNotAllowed, NotFound, route, router, RouteTable, streaming}
+
+import dev.turbineserver.turbine.{
+  errorFormat, get, Matched, MethodNotAllowed, NotFound, route, router, RouteTable, streaming
+}
+
 import tests.compiled
 
 // Says how much of a body arrived with the request's head (`body`) and how much through `bodyReader`.
@@ -29,9 +33,9 @@ main()
   val server = table.serve("127.0.0.1", 8080).ok.get
   server.join()
 
-jsonError(status: int) -> Response = Response.json(status, s"{\"status\": $status}")
-
-val api = app.compile(jsonError)
+val api = router
+  errorFormat((e, _) -> Response.json(e.status, s"{\"status\": ${e.status}}"))
+  get("/", () -> "hello")
 
 shown(param: (string, string)) -> string = s"${param.0}=${param.1}"
 
@@ -41,9 +45,9 @@ describe(table: RouteTable, method: string, target: string) -> string =
     MethodNotAllowed(allow) -> s"405, allow ${allow.mkString(", ")}"
     NotFound -> "404"
 
-@test("the serving page's error page renders the table's 404 and keeps a 405's Allow")
+@test("the serving page's error format renders the table's 404 and keeps a 405's Allow")
 servingErrorPage()
-  val table = api.ok.get
+  val table = compiled(api)
   val missing = table.handle(ServerRequest("GET", "/nowhere"))
   assertEq(s"${missing.status} ${missing.text}", "404 {\"status\": 404}")
   val wrong = table.handle(ServerRequest("POST", "/"))
@@ -66,7 +70,7 @@ servingPortZero()
 
 @test("the serving page's table.serve gives the engine the table's error page")
 servingServeErrorPage()
-  val server = api.ok.get.serve("127.0.0.1", 0).ok.get
+  val server = compiled(api).serve("127.0.0.1", 0).ok.get
   defer server.shutdown()
   val missing = http.get(s"http://127.0.0.1:${server.port()}/nowhere").ok.get
   assertEq(s"${missing.status} ${missing.text}", "404 {\"status\": 404}")
@@ -96,3 +100,11 @@ servingEveryProblem()
     Ok(_) -> 0
     Err(problems) -> problems.length
   assertEq(count, 4)
+
+@test("the serving page's errors= table.errorPage renders the engine's own answers in the root's format")
+servingDirectErrorPage()
+  val table = compiled(api)
+  val server = http.serve("127.0.0.1", 0, table.handle, errors = table.errorPage).ok.get
+  defer server.shutdown()
+  val missing = http.get(s"http://127.0.0.1:${server.port()}/nowhere").ok.get
+  assertEq(s"${missing.status} ${missing.text}", "404 {\"status\": 404}")

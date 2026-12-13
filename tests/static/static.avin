@@ -2,10 +2,9 @@ module tests.static
 
 // The static page's example, verbatim: `/health` beating the wildcards, each file server listed with
 // its full pattern, and another method on a file's path answered `405`.
-import avin.net.http
 import avin.net.http.{Response, ServerRequest}
 import dev.turbineserver.static.{files, FileServer}
-import dev.turbineserver.turbine.{get, router}
+import dev.turbineserver.turbine.{errorFormat, get, router}
 import tests.{compiled, got}
 
 val assets = FileServer("public", cacheControl = Some("public, max-age=3600"))
@@ -15,9 +14,13 @@ val app = router
   get("/assets/*file", files(assets))
   get("/*page", files("site"))
 
+val formatted = router
+  errorFormat((e, _) -> Response.text(e.status, s"error ${e.status}"))
+  get("/assets/*file", files(assets))
+
 main()
   val table = app.compile().ok.get
-  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  val server = table.serve("127.0.0.1", 8080).ok.get
   server.join()
 
 @test("the static page's example: routes listed, `/health` its own, other methods 405")
@@ -28,3 +31,16 @@ staticPage()
   val wrong = table.handle(ServerRequest("POST", "/assets/app.css"))
   assertEq(s"${wrong.status} ${wrong.header("Allow")}", "405 Some(GET, HEAD)")
   assertEq(table.handle(ServerRequest("GET", "/assets/../secret")).status, 400)
+
+@test("the static page's errors are rendered by the router's format, a 405 keeping its Allow")
+staticErrorFormat()
+  val table = compiled(formatted)
+  val wrong = table.handle(ServerRequest("POST", "/assets/app.css"))
+  assertEq(s"${wrong.status} ${wrong.text} ${wrong.header("Allow")}", "405 error 405 Some(GET, HEAD)")
+  assertEq(got(table, "/assets/../secret"), "400 error 400")
+  assertEq(got(table, "/nowhere"), "404 error 404")
+
+@test("the static page's errors are plain text where the router sets no format")
+staticPlainErrors()
+  assertEq(got(compiled(app), "/assets/../secret").startsWith("400 "), true)
+  assertEq(got(compiled(router().get("/assets/*file", files(assets))), "/nowhere"), "404 Not Found")

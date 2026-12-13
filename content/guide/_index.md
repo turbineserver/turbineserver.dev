@@ -25,7 +25,8 @@ The pages follow that path. [Routers](/guide/routers/) declares routes;
 [patterns and specificity](/guide/patterns/) says which one answers a request;
 [mounting and scopes](/guide/mounting/) composes routers; [middleware](/guide/middleware/) wraps
 them; [typed handlers](/guide/typed-handlers/), [route data](/guide/route-data/) and
-[replies and errors](/guide/replies/) say what a handler reads and answers;
+[replies and errors](/guide/replies/) say what a handler reads and answers, and
+[errors](/guide/errors/) how every error is rendered;
 [streamed request bodies](/guide/streaming/) read a large body as it arrives;
 [behind a reverse proxy](/guide/proxy/) and [compiling and serving](/guide/serving/) put it in
 production.
