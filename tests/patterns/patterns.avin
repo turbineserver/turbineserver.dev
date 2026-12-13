@@ -1,0 +1,71 @@
+module tests.patterns
+
+// The patterns page's examples: specificity among a wildcard, parameters and a literal; a conflict
+// refused; `HEAD`, `405` and `404`; and the page's claims about escapes and a trailing `/`.
+import avin.net.http.{Response, ServerRequest}
+import dev.turbineserver.turbine.{get, post, router}
+import tests.{compiled, got, problemsOf}
+
+anyFile(r: ServerRequest) -> Response = Response.text(200, s"file ${r.param("path")}")
+
+val files = router
+  get("/files/*path", anyFile)
+  get("/files/:name/raw", r -> Response.text(200, s"raw ${r.param("name")}"))
+  get("/files/readme", _ -> Response.text(200, "the readme"))
+  get("/files/:name", r -> Response.text(200, s"name ${r.param("name")}"))
+
+val clashing = router
+  get("/users/:id", r -> Response.text(200, "by id"))
+  get("/users/:name", r -> Response.text(200, "by name"))
+
+val items = router
+  get("/items", _ -> Response.text(200, "the items"))
+  post("/items", _ -> Response.text(201, "added"))
+
+@test("the patterns page's table of answers, by specificity")
+patternsSpecificity()
+  val table = compiled(files)
+  assertEq(got(table, "/files/readme"), "200 the readme")
+  assertEq(got(table, "/files/notes"), "200 name notes")
+  assertEq(got(table, "/files/notes/raw"), "200 raw notes")
+  assertEq(got(table, "/files/notes/raw/1"), "200 file notes/raw/1")
+  assertEq(table.handle(ServerRequest("GET", "/files")).text, "file ")
+
+@test("the patterns page's routes answer the same declared in the opposite order")
+patternsOrder()
+  val reversed = router
+    get("/files/:name", r -> Response.text(200, s"name ${r.param("name")}"))
+    get("/files/readme", _ -> Response.text(200, "the readme"))
+    get("/files/:name/raw", r -> Response.text(200, s"raw ${r.param("name")}"))
+    get("/files/*path", anyFile)
+  val a = compiled(files)
+  val b = compiled(reversed)
+  for target in ["/files/readme", "/files/notes", "/files/notes/raw", "/files/notes/raw/1", "/files"]
+    assertEq(got(b, target), got(a, target))
+
+@test("the patterns page's conflict is refused with the message it shows")
+patternsConflict()
+  assertEq(problemsOf(clashing), "the routes GET `/users/:id` and GET `/users/:name` match the same paths")
+
+@test("the patterns page's methods table: HEAD by GET, 405 with Allow, 404")
+patternsMethods()
+  val table = compiled(items)
+  assertEq(got(table, "/items"), "200 the items")
+  assertEq(table.handle(ServerRequest("HEAD", "/items")).status, 200)
+  val wrong = table.handle(ServerRequest("DELETE", "/items"))
+  assertEq(s"${wrong.status} ${wrong.header("Allow")}", "405 Some(GET, HEAD, POST)")
+  assertEq(table.handle(ServerRequest("GET", "/item")).status, 404)
+
+@test("the patterns page's claims: escapes decoded, a trailing `/` its own segment")
+patternsSegments()
+  val table = compiled(
+    router().get("/café", _ -> Response.text(200, "coffee")).get("/one/:part", r -> Response.text(200, r.param("part"))).get(
+      "/users",
+      _ -> Response.text(200, "users")
+    )
+  )
+  assertEq(got(table, "/caf%C3%A9"), "200 coffee")
+  assertEq(got(table, "/one/a%2Fb"), "200 a/b")
+  assertEq(got(table, "/users"), "200 users")
+  assertEq(table.handle(ServerRequest("GET", "/users/")).status, 404)
+  assertEq(table.handle(ServerRequest("GET", "/one/")).status, 404)

@@ -1,0 +1,81 @@
+module tests.typed
+
+// The typed-handlers page's examples: path inputs by position beside a raw route, the request as
+// an input, `PathRest`, query types and a body input.
+import avin.net.http.{Response, ServerRequest}
+import dev.turbineserver.turbine.{FromBody, get, Input, PathRest, post, Query, router, Source}
+import tests.{compiled, got, sent}
+
+val notes = router
+  get("/health", () -> "ok")
+  get("/users/:id", (id: long) -> s"user $id")
+  get("/users/:id/posts/:post", (id: long, post: int) -> s"post $post of user $id")
+  post("/raw", r -> Response.text(201, r.text))
+
+val greetings = router
+  get(
+    "/greet/:name",
+    (name: string, r: ServerRequest) -> s"hello, $name, from ${r.header("User-Agent").getOrElse("someone")}"
+  )
+
+val downloads = router
+  get("/files/*rest", (rest: PathRest) -> s"${rest.segments.length} segments: ${rest.text}")
+
+data Page(page: int = 1, size: int = 20) derives Query
+
+data Search(term: string, limit: int = 10) derives Query
+
+val catalogue = router
+  get("/books", (p: Page) -> s"page ${p.page}, ${p.size} a page")
+  get("/search", (q: Search) -> s"${q.term}, at most ${q.limit}")
+
+data Plain(text: string)
+
+impl Input for Plain
+  static source() -> Source = FromBody
+  static read(r: ServerRequest, param: string) -> Result[Plain, Response] =
+    if r.header("Content-Type").exists(t -> t.startsWith("text/plain")) then Ok(Plain(r.text))
+    else Err(Response.text(415, "expected text/plain\n"))
+
+val memos = router
+  post("/memos/:id", (id: long, memo: Plain) -> s"memo $id: ${memo.text}")
+
+@test("the typed-handlers page's notes: positions by type, a raw route beside them, a 400")
+typedNotes()
+  val table = compiled(notes)
+  assertEq(got(table, "/health"), "200 ok")
+  assertEq(got(table, "/users/7/posts/2"), "200 post 2 of user 7")
+  assertEq(got(table, "/users/abc"), "400 the route parameter `id` is `abc`, which is not a long")
+  assertEq(sent(table, "POST", "/raw", "text/plain", "hi"), "201 hi")
+  assertEq(got(compiled(router().get("/users/:id", (id: long) -> s"user $id")), "/users/7"), "200 user 7")
+
+@test("the typed-handlers page's request input beside a path input")
+typedRequest()
+  val table = compiled(greetings)
+  assertEq(got(table, "/greet/ada"), "200 hello, ada, from someone")
+  assertEq(
+    table.handle(ServerRequest("GET", "/greet/ada", [("User-Agent", "curl")])).text,
+    "hello, ada, from curl"
+  )
+  assertEq(got(compiled(router().get("/", r -> Response.text(200, "hi"))), "/"), "200 hi")
+
+@test("the typed-handlers page's `PathRest` reads the rest of the path")
+typedRest()
+  val table = compiled(downloads)
+  assertEq(got(table, "/files/docs/guide.pdf"), "200 2 segments: docs/guide.pdf")
+  assertEq(got(table, "/files"), "200 0 segments:")
+
+@test("the typed-handlers page's query types: defaults, a required field, a bad value")
+typedQuery()
+  val table = compiled(catalogue)
+  assertEq(got(table, "/books?page=3"), "200 page 3, 20 a page")
+  assertEq(got(table, "/books"), "200 page 1, 20 a page")
+  assertEq(got(table, "/search?term=dune"), "200 dune, at most 10")
+  assertEq(table.handle(ServerRequest("GET", "/search")).status, 400)
+  assertEq(table.handle(ServerRequest("GET", "/books?page=three")).status, 400)
+
+@test("the typed-handlers page's body input: read where its type fits, 415 otherwise")
+typedBody()
+  val table = compiled(memos)
+  assertEq(sent(table, "POST", "/memos/4", "text/plain", "buy milk"), "200 memo 4: buy milk")
+  assertEq(sent(table, "POST", "/memos/4", "application/json", "{}"), "415 expected text/plain")

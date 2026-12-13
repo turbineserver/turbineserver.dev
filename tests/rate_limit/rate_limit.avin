@@ -1,0 +1,58 @@
+module tests.rate_limit
+
+// The rate-limit page's examples, verbatim: a burst under `/api`, logins limited apart, `/health`
+// not limited, and each client its own bucket behind a trusted proxy.
+import avin.net.http
+import avin.net.http.{Response, ServerRequest}
+import avin.time.{minutes, seconds}
+import dev.turbineserver.rate_limit.rateLimit
+import dev.turbineserver.turbine.{get, post, router, scope, trustedProxies, use}
+import tests.{asked, compiled}
+
+items(r: ServerRequest) -> Response = Response.text(200, "the items")
+
+login(r: ServerRequest) -> Response = Response.text(200, "welcome")
+
+val app = router
+  get("/health", _ -> Response.text(200, "ok"))
+  scope("/api")
+    use(rateLimit(10, seconds(1), burst = 20))
+    get("/items", items)
+  scope("/login")
+    use(rateLimit(5, minutes(1)))
+    post("/", login)
+
+main()
+  val table = app.compile().ok.get
+  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  server.join()
+
+val proxied = router
+  use(trustedProxies(["10.0.0.0/8"]))
+  use(rateLimit(10, seconds(1)))
+  get("/items", items)
+
+@test("the rate-limit page's example: 20 at once under `/api`, 5 logins, `/health` unlimited")
+rateLimitPage()
+  val table = compiled(app)
+  for _ in 1 .. 20
+    assertEq(asked(table, "GET", "/api/items", []).status, 200)
+  val refused = asked(table, "GET", "/api/items", [])
+  assertEq(refused.status, 429)
+  assert(refused.header("Retry-After").isDefined)
+  for _ in 1 .. 5
+    assertEq(asked(table, "POST", "/login", []).status, 200)
+  assertEq(asked(table, "POST", "/login", []).status, 429)
+  for _ in 1 .. 30
+    assertEq(asked(table, "GET", "/health", []).status, 200)
+
+@test("the rate-limit page's proxied router gives each client behind the proxy a bucket of its own")
+rateLimitProxied()
+  val table = compiled(proxied)
+  val from = (client: string) -> table.handle(
+    ServerRequest("GET", "/items", [("X-Forwarded-For", client)], remote = Some("10.0.0.2"))
+  ).status
+  for _ in 1 .. 10
+    assertEq(from("203.0.113.1"), 200)
+  assertEq(from("203.0.113.1"), 429)
+  assertEq(from("203.0.113.2"), 200)

@@ -1,0 +1,39 @@
+module tests.health
+
+// The health page's example, verbatim: not ready until switched on, then ready by its check, and
+// alive throughout.
+import avin.net.http
+import avin.net.http.{Response, ServerRequest}
+import avin.time.seconds
+import dev.turbineserver.health.{check, drainOnSignal, health}
+import dev.turbineserver.turbine.{get, mount, router}
+import tests.{compiled, got}
+
+items(r: ServerRequest) -> Response = Response.text(200, "the items")
+
+pingDatabase() -> Result[unit, string] = Ok(())
+
+val ops = health([check("db", () -> pingDatabase(), timeout = seconds(1))], ready = false)
+
+val app = router
+  get("/items", items)
+  mount("/", ops.routes())
+
+main()
+  val table = app.compile().ok.get
+  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  ops.setReady(true)
+  _ = drainOnSignal(server, Some(ops), grace = seconds(5))
+
+@test("the health page's example: `/readyz` 503 until ready, `/livez` alive throughout")
+healthPage()
+  val table = compiled(app)
+  assertEq(got(table, "/livez"), "200 ok")
+  assertEq(table.handle(ServerRequest("GET", "/readyz")).status, 503)
+  ops.setReady(true)
+  assertEq(got(table, "/readyz"), "200 ok")
+  assertEq(got(table, "/items"), "200 the items")
+  assertEq(
+    compiled(router().mount("/health", ops.routes())).endpoints.map(e -> e.pattern),
+    ["/health/livez", "/health/readyz"]
+  )

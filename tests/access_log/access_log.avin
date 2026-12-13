@@ -1,0 +1,36 @@
+module tests.access_log
+
+// The access-log page's example, verbatim: the `/api` scope logged and given request ids, `/health`
+// not.
+import avin.net.http
+import avin.net.http.{Response, ServerRequest}
+import dev.turbineserver.access_log.accessLog
+import dev.turbineserver.turbine.{get, put, router, scope, use}
+import tests.{asked, compiled}
+
+items(r: ServerRequest) -> Response = Response.text(200, "the items")
+
+saveItem(r: ServerRequest) -> Response = Response.text(200, s"saved ${r.param("id")}")
+
+val app = router
+  get("/health", _ -> Response.text(200, "ok"))
+  scope("/api")
+    use(accessLog())
+    get("/items", items)
+    put("/items/:id", saveItem)
+
+main()
+  val table = app.compile().ok.get
+  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  server.join()
+
+@test("the access-log page's example: the scope's requests carry an id back, `/health` does not")
+accessLogPage()
+  val table = compiled(app)
+  val saved = asked(table, "PUT", "/api/items/7", [])
+  assertEq(saved.text, "saved 7")
+  assert(saved.header("X-Request-Id").isDefined)
+  assertEq(asked(table, "PUT", "/api/items/7", [("X-Request-Id", "abc-123")]).header("X-Request-Id"), Some("abc-123"))
+  assertEq(asked(table, "GET", "/api/itemz", []).status, 404)
+  assert(asked(table, "GET", "/api/itemz", []).header("X-Request-Id").isDefined)
+  assertEq(asked(table, "GET", "/health", []).header("X-Request-Id"), None)

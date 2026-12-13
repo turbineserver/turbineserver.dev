@@ -1,0 +1,31 @@
+# Build from the repository root: juicer build -s . -d public
+# Preview: juicer serve -s . -L
+#
+# The repository is also an avin package (avin.hocon) whose tests compile and check every avin
+# example under content/, a module under tests/ for each page; its directories are kept out of the
+# site's walk below.
+
+title = "turbine"
+author = "Ed Maxedon"
+baseURL = "https://turbineserver.dev/"
+description = "An API server framework for Avin: routers that mount and nest, typed handlers checked against their patterns, middleware scoped to a subtree, and dispatch by specificity."
+theme = ["juicerdocs"]
+htmlDir = ""
+headingShift = 0
+excludeDirs = ["tests", ".avin", ".github", ".git"]
+favicon = "/favicon.svg"
+repoURL = "https://github.com/turbineserver/turbine"
+customCSS = ["site.css"]
+
+[juicerdocs]
+logo = "/turbine-logo.svg"
+brand = "#0e7490"
+brandStrong = "#155e75"
+brandSoft = "#cffafe"
+accent = "#d97706"
+leaf = "#0d9488"
+brandDark = "#22d3ee"
+brandStrongDark = "#67e8f9"
+brandSoftDark = "rgba(34, 211, 238, 0.16)"
+accentDark = "#fbbf24"
+leafDark = "#2dd4bf"

@@ -1,0 +1,58 @@
+module tests.json_body
+
+// The json-body page's examples, verbatim: a body read and answered as JSON, the builder form, a
+// refused body answered before the handler, and an error side with its own status.
+import avin.net.http.Response
+import dev.avinlang.json.{JsonDecoder, JsonEncoder}
+import dev.turbineserver.json_body.Json
+import dev.turbineserver.turbine.{get, post, put, Reply, router}
+import tests.{compiled, got, sent}
+
+data NewUser(name: string, email: string) derives JsonDecoder
+
+data User(id: long, name: string) derives JsonEncoder
+
+val api = router
+  post("/users", (u: Json[NewUser]) -> Json(User(1, u.value.name), status = 201))
+  put("/users/:id", (id: long, u: Json[NewUser]) -> Json(User(id, u.value.name)))
+  get("/users/:id", (id: long) -> Json(User(id, "someone")))
+
+val built = router().post("/users", (u: Json[NewUser]) -> Json(User(1, u.value.name), status = 201))
+
+data Taken(name: string)
+
+impl Reply for Taken
+  toReply() -> Response = Response.text(409, s"$name is taken\n")
+
+signUp(u: NewUser) -> Result[Json[User], Taken] =
+  if u.name == "root" then Err(Taken(u.name)) else Ok(Json(User(5, u.name), status = 201))
+
+val signups = router
+  post("/signups", (u: Json[NewUser]) -> signUp(u.value))
+
+val ada = "{\"name\": \"Ada\", \"email\": \"ada@example.com\"}"
+
+@test("the json-body page's api answers as the page says, in both forms")
+jsonBodyApi()
+  val table = compiled(api)
+  assertEq(sent(table, "POST", "/users", "application/json", ada), "201 {\"id\":1,\"name\":\"Ada\"}")
+  assertEq(sent(compiled(built), "POST", "/users", "application/json", ada), "201 {\"id\":1,\"name\":\"Ada\"}")
+  assertEq(sent(table, "PUT", "/users/7", "application/json", ada), "200 {\"id\":7,\"name\":\"Ada\"}")
+  assertEq(got(table, "/users/3"), "200 {\"id\":3,\"name\":\"someone\"}")
+
+@test("the json-body page's refusals: 415 for another type, 400 for an empty or malformed body")
+jsonBodyRefusals()
+  val table = compiled(api)
+  assert(sent(table, "POST", "/users", "text/plain", ada).startsWith("415 "))
+  assert(sent(table, "POST", "/users", "application/json", "").startsWith("400 "))
+  assert(sent(table, "POST", "/users", "application/json", "{\"name\": 1}").startsWith("400 "))
+  assert(sent(table, "POST", "/users", "application/vnd.example+json", ada).startsWith("201 "))
+
+@test("the json-body page's error side carries its own status")
+jsonBodySignups()
+  val table = compiled(signups)
+  assertEq(
+    sent(table, "POST", "/signups", "application/json", "{\"name\": \"root\", \"email\": \"r@x\"}"),
+    "409 root is taken"
+  )
+  assertEq(sent(table, "POST", "/signups", "application/json", ada), "201 {\"id\":5,\"name\":\"Ada\"}")

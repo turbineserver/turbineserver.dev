@@ -1,0 +1,52 @@
+module tests.replies
+
+// The replies page's examples: an error type with its own reply, an `Option`, a `unit`, and two
+// handlers that do not fit their routes, reported together.
+import avin.net.http.{Response, ServerRequest}
+import dev.turbineserver.turbine.{delete, get, Reply, router}
+import tests.{compiled, got, problemsOf}
+
+data BookError
+  NoSuchBook(id: long)
+  Withdrawn(title: string)
+
+impl Reply for BookError
+  toReply() -> Response = self match
+    NoSuchBook(id) -> Response.text(404, s"no book $id\n")
+    Withdrawn(title) -> Response.text(410, s"$title was withdrawn\n")
+
+findBook(id: long) -> Result[string, BookError] =
+  if id == 1 then Ok("Dune") else if id == 2 then Err(Withdrawn("Ubik")) else Err(NoSuchBook(id))
+
+findTitle(id: long) -> Option[string] = if id == 1 then Some("Dune") else None
+
+val shelf = router
+  get("/books/:id", (id: long) -> findBook(id))
+  get("/titles/:id", (id: long) -> findTitle(id))
+  delete("/books/:id", (id: long) -> ())
+
+val misfits = router
+  get("/users/:id/posts/:post", (id: long, post: int, page: int) -> s"$id $post $page")
+  get("/users/:id", () -> "who?")
+
+@test("the replies page's table of answers")
+repliesShelf()
+  val table = compiled(shelf)
+  assertEq(got(table, "/books/1"), "200 Dune")
+  assertEq(got(table, "/books/2"), "410 Ubik was withdrawn")
+  assertEq(got(table, "/books/9"), "404 no book 9")
+  assertEq(got(table, "/titles/1"), "200 Dune")
+  assertEq(table.handle(ServerRequest("GET", "/titles/9")).status, 404)
+  val deleted = table.handle(ServerRequest("DELETE", "/books/1"))
+  assertEq(s"${deleted.status} ${deleted.body.length}", "204 0")
+
+@test("the replies page's bad value is a 400 naming it")
+repliesBadValue()
+  assertEq(got(compiled(shelf), "/books/abc"), "400 the route parameter `id` is `abc`, which is not a long")
+
+@test("the replies page's misfits are both reported, with the messages it shows")
+repliesMisfits()
+  assertEq(
+    problemsOf(misfits),
+    "the route GET `/users/:id/posts/:post` does not fit its handler: its pattern binds 2 parameters and its handler takes 3 from the path; the route GET `/users/:id` does not fit its handler: its handler does not read the parameter `id`"
+  )

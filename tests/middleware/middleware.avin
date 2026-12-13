@@ -1,0 +1,72 @@
+module tests.middleware
+
+// The middleware page's examples: a tracing and an admin middleware and their scopes, the order of
+// several, and the middleware covering the table's own `404` and `405`.
+import avin.net.http.{Response, ServerRequest}
+import dev.turbineserver.turbine.{get, Middleware, mount, router, RouteTable, scope, use}
+import tests.{compiled, got}
+
+val traced: Middleware = h -> r -> h(r).withHeader("X-Traced", "yes")
+
+forbidden() -> Response = Response.text(403, "admins only")
+
+val requireAdmin: Middleware = h -> r -> if r.header("X-Admin") == Some("yes") then h(r) else forbidden()
+
+stats(r: ServerRequest) -> Response = Response.text(200, "stats")
+
+home(r: ServerRequest) -> Response = Response.text(200, "home")
+
+val app = router
+  use(traced)
+  scope("/admin")
+    use(requireAdmin)
+    get("/stats", stats)
+  get("/", home)
+
+wrap(label: string) -> Middleware = h -> r -> relabel(label, h(r))
+
+relabel(label: string, inner: Response) -> Response = Response.text(inner.status, s"$label(${inner.text})")
+
+val layered = router
+  use(wrap("outer"), wrap("inner"))
+  scope("/deep")
+    use(wrap("scoped"))
+    get("/", _ -> Response.text(200, "handler"))
+
+// The status, body and `X-Traced` header `table` answers a request of `method` for `target` with,
+// as an admin where `admin`.
+seen(table: RouteTable, method: string, target: string, admin: bool) -> string
+  val headers = if admin then [("X-Admin", "yes")] else Vector.empty[(string, string)]()
+  val response = table.handle(ServerRequest(method, target, headers))
+  s"${response.status} ${response.text.trim} ${response.header("X-Traced")}"
+
+// The page's claims about `app`, against `table`.
+middlewareClaims(table: RouteTable)
+  assertEq(seen(table, "GET", "/admin/stats", false), "403 admins only Some(yes)")
+  assertEq(seen(table, "GET", "/admin/stats", true), "200 stats Some(yes)")
+  assertEq(seen(table, "GET", "/", false), "200 home Some(yes)")
+  assertEq(seen(table, "GET", "/nothing", false), "404 Not Found Some(yes)")
+  assertEq(seen(table, "GET", "/admin/nothing", false), "403 admins only Some(yes)")
+  assertEq(seen(table, "GET", "/admin/nothing", true), "404 Not Found Some(yes)")
+  assertEq(seen(table, "POST", "/", false), "405 Method Not Allowed Some(yes)")
+
+@test("the middleware page's example: scopes, short-circuits and unmatched requests")
+middlewareScopes()
+  middlewareClaims(compiled(app))
+
+@test("the middleware page's builder form answers as its block does")
+middlewareBuilder()
+  middlewareClaims(
+    compiled(router().use(traced).mount("/admin", router().use(requireAdmin).get("/stats", stats)).get("/", home))
+  )
+
+@test("the middleware page's order: the first outermost, a parent's outside its child's")
+middlewareOrder()
+  assertEq(got(compiled(layered), "/deep"), "200 outer(inner(scoped(handler)))")
+
+@test("the middleware page's claim: a `use` covers routes declared before it too")
+middlewareBefore()
+  val late = router
+    get("/early", _ -> Response.text(200, "early"))
+    use(wrap("late"))
+  assertEq(got(compiled(late), "/early"), "200 late(early)")

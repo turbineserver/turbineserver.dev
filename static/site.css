@@ -1,0 +1,5 @@
+/* The rotor mark beside the name in the top bar, and above the home page's title. */
+.juicerdocs-brand-logo { height: 1.75rem; width: 1.75rem; }
+.juicerdocs-hero .juicerdocs-hero-logo,
+.juicerdocs-page-splash .juicerdocs-hero-logo { width: 7rem; height: 7rem; max-width: 7rem; max-height: 7rem; }
+.juicerdocs-404-logo { width: 8rem; height: auto; }

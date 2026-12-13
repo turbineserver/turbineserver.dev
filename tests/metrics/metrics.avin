@@ -1,0 +1,37 @@
+module tests.metrics
+
+// The metrics page's example, verbatim: requests counted by route, the unmatched one apart, and the
+// lines the page shows among the exposition.
+import avin.net.http
+import avin.net.http.{Response, ServerRequest}
+import dev.turbineserver.metrics.Metrics
+import dev.turbineserver.turbine.{get, put, router, scope, use}
+import tests.{compiled, got}
+
+user(r: ServerRequest) -> Response = Response.text(200, s"user ${r.param("id")}")
+
+saveUser(r: ServerRequest) -> Response = Response.text(200, s"saved ${r.param("id")}")
+
+val requests = Metrics()
+
+val app = router
+  get("/metrics", requests.handler)
+  scope("/api")
+    use(requests.middleware)
+    get("/users/:id", user)
+    put("/users/:id", saveUser)
+
+main()
+  val table = app.compile().ok.get
+  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  server.join()
+
+@test("the metrics page's exposition holds the lines it shows")
+metricsPage()
+  val table = compiled(app)
+  assertEq(got(table, "/api/users/7"), "200 user 7")
+  assertEq(got(table, "/api/users/8"), "200 user 8")
+  assertEq(table.handle(ServerRequest("GET", "/api/nothing")).status, 404)
+  val lines = table.handle(ServerRequest("GET", "/metrics")).text.split("\n")
+  assert(lines.contains("http_requests_total{method=\"GET\",route=\"/api/users/:id\",status=\"2xx\"} 2"))
+  assert(lines.contains("http_requests_total{method=\"GET\",route=\"unmatched\",status=\"4xx\"} 1"))

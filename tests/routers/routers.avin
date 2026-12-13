@@ -1,0 +1,96 @@
+module tests.routers
+
+// The routers page's examples: the books router in both forms, a block made by a loop and a
+// condition, a builder leaving its router unchanged, and the forms mixed.
+import avin.net.http.{Response, ServerRequest}
+import dev.turbineserver.turbine.{delete, get, mount, post, route, Router, router}
+import tests.{compiled, got}
+
+listBooks(r: ServerRequest) -> Response = Response.text(200, "every book")
+
+showBook(r: ServerRequest) -> Response = Response.text(200, s"book ${r.param("id")}")
+
+addBook(r: ServerRequest) -> Response = Response.text(201, "added")
+
+removeBook(r: ServerRequest) -> Response = Response.text(200, "removed")
+
+val books = router
+  get("/books", listBooks)
+  get("/books/:id", showBook)
+  post("/books", addBook)
+  delete("/books/:id", removeBook)
+  route("PURGE", "/books/:id", removeBook)
+
+statusRoutes(versions: Vector[string], debug: bool) -> Router
+  router
+    for v in versions
+      get(s"/$v/status", () -> s"$v ok")
+    if debug
+      get("/debug", () -> "debugging")
+
+val builtBooks = router()
+  .get("/books", listBooks)
+  .get("/books/:id", showBook)
+  .post("/books", addBook)
+  .delete("/books/:id", removeBook)
+  .route("PURGE", "/books/:id", removeBook)
+
+val base = router().get("/ping", () -> "pong")
+
+val extended = base.get("/version", () -> "1.0")
+
+val library = router
+  mount("/shelf", builtBooks)
+  get("/hours", () -> "9 to 5")
+
+val site = router().mount("/library", library)
+
+// Each endpoint of `r` as `METHOD pattern`.
+listed(r: Router) -> Vector[string] = compiled(r).endpoints.map(e -> s"${e.method} ${e.pattern}")
+
+@test("the routers page's books router answers each of its routes")
+routersBooks()
+  val table = compiled(books)
+  assertEq(got(table, "/books"), "200 every book")
+  assertEq(got(table, "/books/3"), "200 book 3")
+  assertEq(got(table, "POST", "/books"), "201 added")
+  assertEq(got(table, "DELETE", "/books/3"), "200 removed")
+  assertEq(got(table, "PURGE", "/books/3"), "200 removed")
+
+@test("the routers page's builder holds exactly the block's routes")
+routersBuilder()
+  assertEq(listed(builtBooks), listed(books))
+
+@test("the routers page's loop and condition declare what the page says")
+routersStatus()
+  assertEq(listed(statusRoutes(["v1", "v2"], false)), ["GET /v1/status", "GET /v2/status"])
+  assertEq(got(compiled(statusRoutes(["v1", "v2"], false)), "/v2/status"), "200 v2 ok")
+  assertEq(listed(statusRoutes([], true)), ["GET /debug"])
+
+@test("the routers page's builder leaves the router it was called on as it was")
+routersImmutable()
+  assertEq(listed(base), ["GET /ping"])
+  assertEq(listed(extended), ["GET /ping", "GET /version"])
+
+@test("the routers page's mixed forms answer as the page says")
+routersMixed()
+  val table = compiled(site)
+  assertEq(got(table, "/library/shelf/books/3"), "200 book 3")
+  assertEq(got(table, "/library/hours"), "200 9 to 5")
+
+// A block that leaves early where `stop`.
+earlyRoutes(stop: bool) -> Router
+  router
+    get("/a", () -> "a")
+    if stop
+      return
+    get("/b", () -> "b")
+
+@test("the routers page's `return` leaves the block keeping what it declared so far")
+routersReturn()
+  assertEq(listed(earlyRoutes(true)), ["GET /a"])
+  assertEq(listed(earlyRoutes(false)), ["GET /a", "GET /b"])
+
+@test("the routers page's empty block is a router of no routes")
+routersEmpty()
+  assertEq(listed(router(())), Vector.empty[string]())

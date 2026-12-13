@@ -1,0 +1,38 @@
+module tests.home
+
+// The home page's example, verbatim: a typed API under a stamping middleware, served.
+import avin.net.http
+import avin.net.http.ServerRequest
+import dev.turbineserver.turbine.{get, Middleware, router, scope, use}
+import tests.{compiled, got}
+
+val stamped: Middleware = h -> r -> h(r).withHeader("X-Served-By", "turbine")
+
+val app = router
+  use(stamped)
+  get("/health", () -> "ok")
+  scope("/users")
+    get("/:id", (id: long) -> s"user $id")
+    get("/:id/posts/:post", (id: long, post: int) -> s"post $post of user $id")
+
+main()
+  val table = app.compile().ok.get
+  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  server.join()
+
+@test("the home page's example answers as the page says, every answer stamped")
+homeAnswers()
+  val table = compiled(app)
+  assertEq(got(table, "/health"), "200 ok")
+  assertEq(got(table, "/users/7/posts/2"), "200 post 2 of user 7")
+  assertEq(got(table, "/users/abc"), "400 the route parameter `id` is `abc`, which is not a long")
+  for target in ["/health", "/users/7", "/users/abc", "/nothing"]
+    assertEq(table.handle(ServerRequest("GET", target)).header("X-Served-By"), Some("turbine"))
+  assertEq(table.handle(ServerRequest("GET", "/nothing")).status, 404)
+
+@test("the home page's example served over the network")
+homeServed()
+  val table = compiled(app)
+  val server = http.serve("127.0.0.1", 0, table.handle).ok.get
+  defer server.shutdown()
+  assertEq(http.get(s"http://127.0.0.1:${server.port()}/users/7").ok.get.text, "user 7")

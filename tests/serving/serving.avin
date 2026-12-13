@@ -1,0 +1,67 @@
+module tests.serving
+
+// The compiling-and-serving page's examples: a `main` reporting the problems `compile` finds, an
+// error page of its own, and the table asked how it would answer.
+import avin.net.http
+import avin.net.http.{Response, ServerRequest}
+import avin.process
+import dev.turbineserver.turbine.{get, Matched, MethodNotAllowed, NotFound, route, router, RouteTable}
+import tests.compiled
+
+val app = router
+  get("/", () -> "hello")
+  get("/users/:id", (id: long) -> s"user $id")
+
+main()
+  val table = app.compile() match
+    Ok(t) -> t
+    Err(problems) ->
+      for p in problems
+        eprintln(p.message)
+      process.exit(1)
+  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  server.join()
+
+jsonError(status: int) -> Response = Response.json(status, s"{\"status\": $status}")
+
+val api = app.compile(jsonError)
+
+describe(table: RouteTable, method: string, target: string) -> string =
+  table.dispatch(ServerRequest(method, target)) match
+    Matched(pattern, _, params) -> s"$pattern ${params.map((k, v) -> s"$k=$v").mkString(" ")}"
+    MethodNotAllowed(allow) -> s"405, allow ${allow.mkString(", ")}"
+    NotFound -> "404"
+
+@test("the serving page's error page renders the table's 404 and keeps a 405's Allow")
+servingErrorPage()
+  val table = api.ok.get
+  val missing = table.handle(ServerRequest("GET", "/nowhere"))
+  assertEq(s"${missing.status} ${missing.text}", "404 {\"status\": 404}")
+  val wrong = table.handle(ServerRequest("POST", "/"))
+  assertEq(s"${wrong.status} ${wrong.text} ${wrong.header("Allow")}", "405 {\"status\": 405} Some(GET, HEAD)")
+
+@test("the serving page's table says how it would answer, and what it holds")
+servingDispatch()
+  val table = compiled(app)
+  assertEq(describe(table, "GET", "/users/7"), "/users/:id id=7")
+  assertEq(describe(table, "POST", "/"), "405, allow GET, HEAD")
+  assertEq(describe(table, "GET", "/x"), "404")
+  assertEq(table.endpoints.map(e -> s"${e.method} ${e.pattern}"), ["GET /", "GET /users/:id"])
+
+@test("the serving page's port 0: any free port, said by the server")
+servingPortZero()
+  val server = http.serve("127.0.0.1", 0, compiled(app).handle).ok.get
+  defer server.shutdown()
+  assert(server.port() > 0)
+  assertEq(http.get(s"http://127.0.0.1:${server.port()}/users/7").ok.get.text, "user 7")
+
+@test("the serving page's compile reports every problem, not only the first")
+servingEveryProblem()
+  val broken = router
+    get("/a/:x", () -> "x")
+    get("/a/:y", () -> "y")
+    route("BAD METHOD", "/b", _ -> Response.text(200, "b"))
+  val count = broken.compile() match
+    Ok(_) -> 0
+    Err(problems) -> problems.length
+  assertEq(count, 4)

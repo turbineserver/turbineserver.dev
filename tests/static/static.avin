@@ -1,0 +1,28 @@
+module tests.static
+
+// The static page's example, verbatim: `/health` beating the wildcards, each file server listed with
+// its full pattern, and another method on a file's path answered `405`.
+import avin.net.http
+import avin.net.http.{Response, ServerRequest}
+import dev.turbineserver.static.{files, FileServer}
+import dev.turbineserver.turbine.{get, router}
+import tests.{compiled, got}
+
+val app = router
+  get("/health", _ -> Response.text(200, "ok"))
+  get("/assets/*file", files(FileServer("public", cacheControl = Some("public, max-age=3600"))))
+  get("/*page", files("site"))
+
+main()
+  val table = app.compile().ok.get
+  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  server.join()
+
+@test("the static page's example: routes listed, `/health` its own, other methods 405")
+staticPage()
+  val table = compiled(app)
+  assertEq(table.endpoints.map(e -> s"${e.method} ${e.pattern}"), ["GET /health", "GET /assets/*file", "GET /*page"])
+  assertEq(got(table, "/health"), "200 ok")
+  val wrong = table.handle(ServerRequest("POST", "/assets/app.css"))
+  assertEq(s"${wrong.status} ${wrong.header("Allow")}", "405 Some(GET, HEAD)")
+  assertEq(table.handle(ServerRequest("GET", "/assets/../secret")).status, 400)

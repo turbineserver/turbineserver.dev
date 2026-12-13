@@ -1,0 +1,40 @@
+module tests.start
+
+// The getting-started page's examples: the project's module and its `main` verbatim, the page's test
+// verbatim, and the answers its `curl` lines show.
+import avin.net.http
+import avin.net.http.{Request, Response, ServerRequest}
+import dev.turbineserver.turbine.{get, post, router}
+import tests.{compiled, got}
+
+val app = router
+  get("/", () -> "hello from turbine")
+  get("/greet/:name", (name: string) -> s"hello, $name")
+  get("/add/:a/:b", (a: int, b: int) -> s"${a + b}")
+  post("/echo", r -> Response.text(200, r.text))
+
+main()
+  val table = app.compile().ok.get
+  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  println(s"listening on http://127.0.0.1:${server.port()}")
+  server.join()
+
+@test("the greeting names its guest")
+greets()
+  val table = app.compile().ok.get
+  assertEq(table.handle(ServerRequest("GET", "/greet/ada")).text, "hello, ada")
+  assertEq(table.handle(ServerRequest("GET", "/add/2/forty")).status, 400)
+
+@test("the getting-started server answers its curl lines as the page shows")
+startCurls()
+  val server = http.serve("127.0.0.1", 0, compiled(app).handle).ok.get
+  defer server.shutdown()
+  val base = s"http://127.0.0.1:${server.port()}"
+  assertEq(http.get(base + "/greet/ada").ok.get.text, "hello, ada")
+  assertEq(http.get(base + "/add/2/40").ok.get.text, "42")
+  val bad = http.get(base + "/add/2/forty").ok.get
+  assertEq(s"${bad.status} ${bad.text.trim}", "400 the route parameter `b` is `forty`, which is not an int")
+  assertEq(http.send(Request("POST", base + "/echo", [], "round trip".utf8)).ok.get.text, "round trip")
+  val wrong = http.send(Request("DELETE", base + "/")).ok.get
+  assertEq(s"${wrong.status} ${wrong.header("Allow")}", "405 Some(GET, HEAD)")
+  assertEq(got(compiled(app), "/nowhere"), "404 Not Found")

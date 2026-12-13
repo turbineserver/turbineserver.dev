@@ -1,0 +1,35 @@
+module tests.compress
+
+// The compress page's example, verbatim: the report compressed for a client that accepts it, plain
+// for one that does not, and `/health` never touched.
+import avin.net.http
+import avin.net.http.{Response, ServerRequest}
+import dev.turbineserver.compress.{compress, Compression}
+import dev.turbineserver.turbine.{get, post, router, scope, use}
+import tests.{asked, compiled}
+
+report(r: ServerRequest) -> Response = Response.json(200, "[" + "1, ".repeat(400) + "1]")
+
+upload(r: ServerRequest) -> Response = Response.text(200, s"received ${r.body.length} bytes")
+
+val app = router
+  get("/health", _ -> Response.text(200, "ok"))
+  scope("/api")
+    use(compress(Compression(minBytes = 512)))
+    get("/report", report)
+    post("/upload", upload)
+
+main()
+  val table = app.compile().ok.get
+  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  server.join()
+
+@test("the compress page's example answers as the page says")
+compressPage()
+  val table = compiled(app)
+  val zipped = asked(table, "GET", "/api/report", [("Accept-Encoding", "gzip, deflate")])
+  assertEq(s"${zipped.header("Content-Encoding")} ${zipped.header("Vary")}", "Some(gzip) Some(Accept-Encoding)")
+  val plain = asked(table, "GET", "/api/report", [])
+  assertEq(s"${plain.header("Content-Encoding")} ${plain.header("Vary")}", "None Some(Accept-Encoding)")
+  val health = asked(table, "GET", "/health", [("Accept-Encoding", "gzip")])
+  assertEq(s"${health.header("Content-Encoding")} ${health.header("Vary")}", "None None")

@@ -1,0 +1,18 @@
+package {
+  name = "turbineserver-docs"
+  version = "0.0.1"
+  description = "The documentation site of turbine and its add-ons, every example on it compiled and checked by a test"
+}
+
+dependencies {
+  turbine { git = "github.com/turbineserver/turbine", version = "0.0.4" }
+  cors { git = "github.com/turbineserver/cors", version = "0.0.1" }
+  health { git = "github.com/turbineserver/health", version = "0.0.1" }
+  access-log { git = "github.com/turbineserver/access-log", version = "0.0.1" }
+  static { git = "github.com/turbineserver/static", version = "0.0.1" }
+  compress { git = "github.com/turbineserver/compress", version = "0.0.1" }
+  metrics { git = "github.com/turbineserver/metrics", version = "0.0.1" }
+  rate-limit { git = "github.com/turbineserver/rate-limit", version = "0.0.1" }
+  json-body { git = "github.com/turbineserver/json-body", version = "0.0.1" }
+  json { git = "github.com/avin-lang/json", version = "0.0.5" }
+}

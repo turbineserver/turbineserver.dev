@@ -1,0 +1,37 @@
+module tests.cors
+
+// The cors page's example, verbatim: the preflight answered by the middleware, the `PUT` marked,
+// `/health` left alone.
+import avin.net.http
+import avin.net.http.{Response, ServerRequest}
+import avin.time.seconds
+import dev.turbineserver.cors.{cors, Cors}
+import dev.turbineserver.turbine.{get, put, router, scope, use}
+import tests.{asked, compiled}
+
+items(r: ServerRequest) -> Response = Response.text(200, "the items")
+
+saveItem(r: ServerRequest) -> Response = Response.text(200, s"saved ${r.param("id")}")
+
+val app = router
+  get("/health", _ -> Response.text(200, "ok"))
+  scope("/api")
+    use(cors(Cors(origins = ["https://app.example"], methods = ["GET", "PUT"], maxAge = Some(seconds(600)))))
+    get("/items", items)
+    put("/items/:id", saveItem)
+
+main()
+  val table = app.compile().ok.get
+  val server = http.serve("127.0.0.1", 8080, table.handle).ok.get
+  server.join()
+
+@test("the cors page's example answers as the page says")
+corsPage()
+  val table = compiled(app)
+  val origin = [("Origin", "https://app.example")]
+  val preflight = asked(table, "OPTIONS", "/api/items/7", origin :+ ("Access-Control-Request-Method", "PUT"))
+  assertEq(s"${preflight.status} ${preflight.header("Access-Control-Allow-Methods")}", "204 Some(GET, PUT)")
+  val saved = asked(table, "PUT", "/api/items/7", origin)
+  assertEq(s"${saved.text} ${saved.header("Access-Control-Allow-Origin")}", "saved 7 Some(https://app.example)")
+  assertEq(asked(table, "GET", "/health", origin).header("Access-Control-Allow-Origin"), None)
+  assertEq(asked(table, "GET", "/api/itemz", origin).header("Access-Control-Allow-Origin"), Some("https://app.example"))
