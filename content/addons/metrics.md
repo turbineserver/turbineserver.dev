@@ -11,7 +11,7 @@ gauges and histograms beside them.
 
 ```hocon
 dependencies {
-  metrics { git = "github.com/turbineserver/metrics", version = "0.0.1" }
+  metrics { git = "github.com/turbineserver/metrics", version = "0.0.2" }
 }
 ```
 
@@ -87,3 +87,8 @@ The middleware covers every request under the prefix where its router is mounted
 own `404` and `405` included. Used in the root router it counts every request the server answers.
 Attach it with `use` rather than wrapping the table's `handle` in it: outside the table it runs
 before any route is matched, and would count every request as `unmatched`.
+
+A handler that traps is answered `500` by the server, outside the middleware, which never returns.
+The middleware registers a failure observer on each request, which the server tells: the request is
+counted as `5xx` under the route it matched, and leaves `http_requests_in_flight`, as any other. With
+nested routers each using the middleware, each counts the trapped request it covers.

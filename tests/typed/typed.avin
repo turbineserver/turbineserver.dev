@@ -18,6 +18,10 @@ greeting(name: string, r: ServerRequest) -> string
 val greetings = router
   get("/greet/:name", (name: string, r: ServerRequest) -> greeting(name, r))
 
+val raw = router
+  get("/raw", r -> Response.text(200, "hi"))
+  get("/typed", (r: ServerRequest) -> "hi")
+
 val downloads = router
   get("/files/*rest", (p: PathRest) -> s"${p.segments.length} segments: ${p.text}")
 
@@ -61,6 +65,16 @@ typedRequest()
     "hello, ada, from curl"
   )
   assertEq(got(compiled(router().get("/", r -> Response.text(200, "hi"))), "/"), "200 hi")
+
+@test("the typed-handlers page's request-only lambda: raw untyped, any reply once typed")
+typedRequestOnly()
+  val table = compiled(raw)
+  assertEq(got(table, "/raw"), "200 hi")
+  assertEq(got(table, "/typed"), "200 hi")
+  assertEq(
+    got(compiled(router().get("/m", (r: ServerRequest) -> s"${r.method} ${r.path}")), "/m"),
+    "200 GET /m"
+  )
 
 @test("the typed-handlers page's `PathRest` reads the rest of the path")
 typedRest()

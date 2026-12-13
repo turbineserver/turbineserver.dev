@@ -65,8 +65,14 @@ val greetings = router
   get("/greet/:name", (name: string, r: ServerRequest) -> greeting(name, r))
 ```
 
-**A handler taking the request alone is the raw form**, and so answers a `Response`, not any reply:
-`get("/", r -> Response.text(200, "hi"))`, never `(r: ServerRequest) -> "hi"`.
+A lambda taking the request alone answers a `Response` as a raw handler, or any other reply through
+the typed form, once its parameter is typed:
+
+```avin
+val raw = router
+  get("/raw", r -> Response.text(200, "hi"))
+  get("/typed", (r: ServerRequest) -> "hi")
+```
 
 ### The rest of the path
 

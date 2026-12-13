@@ -10,7 +10,7 @@ answered it. Each request is given an id, which the handler reads and the client
 
 ```hocon
 dependencies {
-  access-log { git = "github.com/turbineserver/access-log", version = "0.0.1" }
+  access-log { git = "github.com/turbineserver/access-log", version = "0.0.2" }
 }
 ```
 
@@ -93,6 +93,10 @@ handler set one of its own.
 
 The middleware covers every request under the prefix where its router is mounted, the route table's
 own `404` and `405` included, so a mistyped path or a wrong method is logged, with no route. A
-handler that traps writes no line, as it gives no response. To log the whole server,
+handler that traps is logged too, once, by the request's failure observer: its line has the status
+of the response the server sends, `500` unless an observer inside the middleware decided another,
+the route that matched, and the time up to the failure. The failure's text is not in the line; the
+server reports it. The observer returns the response it was given, so the access log never changes
+what is sent. To log the whole server,
 `use(accessLog())` in the root router, after [`trustedProxies`](/guide/proxy/) where there is a
 proxy in front, so `remote` is the client.

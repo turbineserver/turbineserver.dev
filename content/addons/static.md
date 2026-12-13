@@ -11,7 +11,7 @@ out of the directory is refused.
 
 ```hocon
 dependencies {
-  static { git = "github.com/turbineserver/static", version = "0.0.1" }
+  static { git = "github.com/turbineserver/static", version = "0.0.2" }
 }
 ```
 

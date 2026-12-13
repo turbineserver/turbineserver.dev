@@ -11,7 +11,7 @@ A handler parameter of type `Json[T]` is read from the request's body, decoded b
 
 ```hocon
 dependencies {
-  json-body { git = "github.com/turbineserver/json-body", version = "0.0.2" }
+  json-body { git = "github.com/turbineserver/json-body", version = "0.0.3" }
   json { git = "github.com/avin-lang/json", version = "0.0.5" }
 }
 ```

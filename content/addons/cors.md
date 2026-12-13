@@ -11,7 +11,7 @@ itself. A path needs no `OPTIONS` route for its preflight to be answered.
 
 ```hocon
 dependencies {
-  cors { git = "github.com/turbineserver/cors", version = "0.0.1" }
+  cors { git = "github.com/turbineserver/cors", version = "0.0.2" }
 }
 ```
 
@@ -80,6 +80,15 @@ A request with no `Origin` is passed to the handler untouched, and so is one fro
 allowed, whose answer carries no CORS header. A preflight from an origin not allowed, or asking for
 a method or header the policy does not name, is still answered `204`, but with no
 `Access-Control-Allow-*` header, which is how a browser is told to refuse.
+
+## When a handler traps
+
+A handler that traps is answered `500` by the server. The middleware registers a failure observer
+(`ServerRequest.onFailed`) on every request it covers, so that `500` carries the same headers a
+normal response would have had for that request: `Access-Control-Allow-Origin`,
+`Access-Control-Allow-Credentials` and `Access-Control-Expose-Headers` for an allowed origin, only
+`Vary` for one not allowed. A browser page then reads the `500` and not a CORS error. The status,
+reason and body the server chose are left as they were.
 
 ## Where it applies
 
