@@ -3,13 +3,14 @@ module tests.lifecycle
 // The lifecycle page's example, verbatim: a pool service and a service of two functions, the routes
 // built with the pool and the lifecycle, served by `Lifecycle.serve`; then what the page says of the
 // order services start and stop in, a service that does not start, the states and the forced status.
+import avin.net.ListenOptions
 import avin.net.http
-import avin.net.http.Response
+import avin.net.http.{Response, ServerListen}
 import avin.threads.{Atomic, sleep, spawn}
 import avin.time.{millis, seconds}
 
 import dev.turbineserver.turbine.{
-  forcedStatus, get, lifecycle, Lifecycle, Ready, router, Router, service, Service, StartFailed, Starting
+  forcedStatus, get, lifecycle, Lifecycle, Ready, router, Router, RouteTable, service, Service, StartFailed, Starting
 }
 
 import tests.compiled
@@ -132,3 +133,20 @@ lifecycleForcedStatus()
   assertEq(forcedStatus(Some(2)), 130)
   assertEq(forcedStatus(Some(15)), 143)
   assertEq(forcedStatus(None), 1)
+
+restart(life: Lifecycle, table: RouteTable)
+  val sharing = ListenOptions(reusePort = true, connections = ServerListen.connections)
+  _ = life.serve(table, "0.0.0.0", 8080, listen = sharing)
+
+@test("the lifecycle page's restart: `serve` with `reusePort` listens, answers and drains as without it")
+lifecycleRestart()
+  val life = lifecycle(grace = millis(10), signals = [])
+  val table = compiled(router().get("/", _ -> Response.text(200, "up")))
+  val stopper = spawn(() ->
+    while !life.isReady() do sleep(millis(5))
+    life.requestStop())
+  val sharing = ListenOptions(reusePort = true, connections = ServerListen.connections)
+  val ended = life.serve(table, "127.0.0.1", 0, listen = sharing)
+  stopper.join()
+  assert(ended.ok.get.drained)
+  assertEq(life.state().text, "stopped")

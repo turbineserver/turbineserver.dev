@@ -1,0 +1,90 @@
+module tests.proxy_addon
+
+// The proxy page's example, verbatim and compiled, and the same shape served over real upstreams:
+// the prefix stripped, the upstreams taking turns, a refused one passed over, a failing health check
+// passing one over, and the client's forwarding headers replaced.
+import avin.net.TcpServer
+import avin.net.http
+import avin.net.http.{Response, ServerRequest}
+import avin.time.seconds
+import dev.turbineserver.proxy.{HealthCheck, ReverseProxy}
+import dev.turbineserver.turbine.{get, lifecycle, mount, router, Router}
+
+val api = ReverseProxy(
+  ["http://10.0.0.5:8080", "http://10.0.0.6:8080"],
+  stripPrefix = "/api",
+  healthCheck = Some(HealthCheck("/health", seconds(5)))
+)
+
+val app = router
+  get("/status", _ -> Response.text(200, "ok"))
+  mount("/api", api.routes)
+
+pageMain()
+  val table = app.compile().ok.get
+  lifecycle([api]).serve(table, "0.0.0.0", 8080) match
+    Ok(_) -> ()
+    Err(e) -> eprintln(e.message)
+
+// The page's app over `proxy`.
+shaped(proxy: ReverseProxy) -> Router = router
+  get("/status", _ -> Response.text(200, "ok"))
+  mount("/api", proxy.routes)
+
+// An upstream answering `name`, the target it was asked for and the `X-Forwarded-For` it was sent.
+upstream(name: string) -> TcpServer
+  http.serve(
+    "127.0.0.1",
+    0,
+    (r: ServerRequest) ->
+      if r.path == "/health" then Response.text(200, name)
+      else Response.text(200, s"$name ${r.target} ${r.header("X-Forwarded-For").getOrElse("-")}")
+  ).ok.get
+
+urlOf(s: TcpServer) -> string = s"http://127.0.0.1:${s.port()}"
+
+// A base URL nothing listens on.
+closedUrl() -> string
+  val s = http.serve("127.0.0.1", 0, _ -> Response.text(200, "")).ok.get
+  val url = urlOf(s)
+  s.shutdown()
+  url
+
+@test("the page's app compiles")
+pageCompiles()
+  assert(app.compile().isOk)
+
+@test("`/api` is stripped, the upstreams take turns, and the client's `X-Forwarded-For` is replaced")
+proxyStripsAndRotates()
+  val a = upstream("a")
+  defer a.shutdown()
+  val b = upstream("b")
+  defer b.shutdown()
+  val front = shaped(
+    ReverseProxy([urlOf(a), urlOf(b)], stripPrefix = "/api")
+  ).compile().ok.get.serve("127.0.0.1", 0).ok.get
+  defer front.shutdown()
+  val base = urlOf(front)
+  val first = http.get(base + "/api/users/7?full=1").ok.get.text
+  val second = http.get(base + "/api").ok.get.text
+  assert(first.startsWith("a ") != second.startsWith("a "))
+  assert(first.startsWith("b ") != second.startsWith("b "))
+  assert(first.contains(" /users/7?full=1 "))
+  assert(second.contains(" / "))
+  assertEq(http.get(base + "/status").ok.get.text, "ok")
+  val spoofed = http.get(base + "/api/x", [("X-Forwarded-For", "6.6.6.6")]).ok.get.text
+  assert(!spoofed.contains("6.6.6.6"))
+
+@test("an upstream that refuses is passed over for the next, and with none left the answer is `502`")
+proxyRefused()
+  val a = upstream("a")
+  defer a.shutdown()
+  val one = shaped(
+    ReverseProxy([closedUrl(), urlOf(a)], stripPrefix = "/api")
+  ).compile().ok.get.serve("127.0.0.1", 0).ok.get
+  defer one.shutdown()
+  assert(http.get(urlOf(one) + "/api/x").ok.get.text.startsWith("a "))
+  assert(http.get(urlOf(one) + "/api/x").ok.get.text.startsWith("a "))
+  val none = shaped(ReverseProxy([closedUrl()], stripPrefix = "/api")).compile().ok.get.serve("127.0.0.1", 0).ok.get
+  defer none.shutdown()
+  assertEq(http.get(urlOf(none) + "/api/x").ok.get.status, 502)

@@ -23,13 +23,14 @@ placed in.
 | [metrics](/addons/metrics/) | Request counts and durations by route, for Prometheus. | `use(requests.middleware)` |
 | [health](/addons/health/) | Liveness and readiness routes that follow the lifecycle. | `mount("/", ops.routes())` |
 | [static](/addons/static/) | Files from a directory, with caching and ranges. | `get("/assets/*file", files(root))` |
+| [proxy](/addons/proxy/) | A reverse proxy to several upstreams, with health checks. | `mount("/api", api.routes)` |
 | [json-body](/addons/json-body/) | JSON request and response bodies for typed handlers. | `(u: Json[NewUser]) -> …` |
 
 Each add-on's dependency line goes in the project's `avin.hocon` beside turbine's:
 
 ```hocon
 dependencies {
-  turbine { git = "github.com/turbineserver/turbine", version = "0.0.11" }
+  turbine { git = "github.com/turbineserver/turbine", version = "0.0.13" }
   cors { git = "github.com/turbineserver/cors", version = "0.0.3" }
 }
 ```

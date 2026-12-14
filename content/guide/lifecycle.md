@@ -159,6 +159,30 @@ to unwrap. Code that may run outside that time asks `current()`, an `Option[T]`,
 request that is still running when the `deadline` passes may find its resources closed. A resource
 opens once per run: listed twice, its second open fails.
 
+## Restarting without dropping requests
+
+`serve` takes the socket options to listen with, `listen`, the engine's `ServerListen` unless given
+others. With `reusePort = true` a new process binds the port the old one still listens on, so a
+deploy is: start the new process, then signal the old one. The old lifecycle drains, its requests in
+flight finishing within the `deadline`, and the process exits, while the new one has been answering
+since it bound:
+
+```avin
+import avin.net.ListenOptions
+import avin.net.http.ServerListen
+import dev.turbineserver.turbine.{Lifecycle, RouteTable}
+
+restart(life: Lifecycle, table: RouteTable)
+  val sharing = ListenOptions(reusePort = true, connections = ServerListen.connections)
+  _ = life.serve(table, "0.0.0.0", 8080, listen = sharing)
+```
+
+Every process sharing the port sets `reusePort`; one that does not fails to bind with the engine's
+error. While both listen, the system decides which gets each new connection: Linux spreads them
+across both, so for a moment the old process still receives some, while macOS gives them to the
+newest listener. The old process finishes what it received as part of its drain; a connection already
+waiting in its queue when it stops accepting may be refused, which a load balancer's retry covers.
+
 ## State and readiness
 
 `state()` is `Starting`, `Ready`, `Draining` or `Stopped`, and `isReady()` is true exactly while it is

@@ -3,7 +3,7 @@ module tests.mounting
 // The mounting page's examples: one router mounted in three places, a prefix binding a parameter, a
 // name bound twice refused, and a scope.
 import avin.net.http.{Response, ServerRequest}
-import dev.turbineserver.turbine.{get, mount, router, scope}
+import dev.turbineserver.turbine.{get, host, Middleware, mount, router, RouteTable, scope, use}
 import tests.{compiled, got, problemsOf}
 
 comments(r: ServerRequest) -> Response
@@ -78,3 +78,55 @@ mountingScope()
   assertEq(got(table, "/"), "200 the shop")
   assertEq(got(table, "/cart"), "200 your cart")
   assertEq(got(table, "/cart/items"), "200 the items in your cart")
+
+val traced: Middleware = h -> r -> h(r).withHeader("X-Traced", "yes")
+
+user(r: ServerRequest) -> Response = Response.text(200, s"user ${r.param("id")}")
+
+val sites = router
+  get("/", _ -> Response.text(200, "the main site"))
+  host("api.example.com")
+    use(traced)
+    get("/users/:id", user)
+  host("*.example.com")
+    get("/", r -> Response.text(200, s"the site of ${r.host.getOrElse("-")}"))
+
+val sitesBuilt = router()
+  .get("/", _ -> Response.text(200, "the main site"))
+  .host("api.example.com", router().use(traced).get("/users/:id", user))
+  .host("*.example.com", router().get("/", r -> Response.text(200, s"the site of ${r.host.getOrElse("-")}")))
+
+hosted(table: RouteTable, host: string, target: string) -> string
+  val response = table.handle(ServerRequest("GET", target, [("Host", host)]))
+  s"${response.status} ${response.text.trim} ${response.header("X-Traced").getOrElse("-")}"
+
+@test("the mounting page's sites: the API host, the `*` host and the main site, in both forms")
+mountingHosts()
+  for app in [sites, sitesBuilt]
+    val table = compiled(app)
+    assertEq(hosted(table, "api.example.com", "/users/7"), "200 user 7 yes")
+    assertEq(hosted(table, "blog.example.com", "/"), "200 the site of blog.example.com -")
+    assertEq(hosted(table, "blog.example.com", "/users/7"), "404 Not Found -")
+    assertEq(got(table, "/"), "200 the main site")
+    assertEq(hosted(table, "other.org", "/"), "200 the main site -")
+
+@test(
+  "a host is compared ignoring case, its port and a trailing dot; `*` is one label; the proxy's host does not choose"
+)
+mountingHostMatching()
+  val table = compiled(sites)
+  assertEq(hosted(table, "API.Example.COM:8443", "/users/7"), "200 user 7 yes")
+  assertEq(hosted(table, "api.example.com.", "/users/7"), "200 user 7 yes")
+  assertEq(hosted(table, "example.com", "/"), "200 the main site -")
+  assertEq(hosted(table, "a.b.example.com", "/"), "200 the main site -")
+  val forwarded = table.handle(
+    ServerRequest("GET", "/users/7", [("Host", "other.org"), ("X-Forwarded-Host", "api.example.com")])
+  )
+  assertEq(forwarded.status, 404)
+
+@test("compile refuses two hosts of one pattern and a host inside a host")
+mountingHostRefusals()
+  assert(
+    router().host("a.example.com", router()).host("a.example.com", router()).compile().isErr
+  )
+  assert(router().host("a.example.com", router().host("b.example.com", router())).compile().isErr)
