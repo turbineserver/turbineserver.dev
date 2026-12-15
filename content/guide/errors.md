@@ -77,6 +77,35 @@ A `StatusError`'s detail is a sentence for the client. Its headers are sent what
 answers, in place of any of the same name the format gave, so a custom format never loses a `405`'s
 `Allow`; the status and reason phrase are always the error's.
 
+## Values for the format
+
+A format sometimes needs more than the status and the detail: an error code, say, or the fields that
+did not validate. An error carries these as typed values. `error.withValue(v)` answers the error
+carrying `v`, and the format reads it with `error.value[T]()`, `None` where the error has no `T`:
+
+```avin
+import avin.net.http.Response
+import dev.turbineserver.turbine.{ErrorFormat, errorFormat, get, router, StatusError}
+
+// The fields of a request that did not validate.
+data Invalid(fields: Vector[string])
+
+// Errors as their detail, then the invalid fields where the error carries them.
+val withFields: ErrorFormat = (e, _) -> e.value[Invalid]() match
+  Some(invalid) -> Response.text(e.status, s"${e.detail}: ${invalid.fields.mkString(", ")}")
+  None -> Response.text(e.status, e.detail)
+
+val signup = router
+  errorFormat(withFields)
+  get("/signup", () -> StatusError(422, "some fields are not valid").withValue(Invalid(["name", "age"])))
+```
+
+`GET /signup` answers `422` with `some fields are not valid: name, age`.
+
+The type is the key, compared exactly, so a second value of one type replaces the first. Values are for
+the format alone: turbine never sends them, `plainErrors` ignores them, and the errors turbine makes
+itself carry none.
+
 ## Where a format applies
 
 `errorFormat` is scoped as [`use`](/guide/middleware/) is: it renders the errors of its router's

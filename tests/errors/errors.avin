@@ -40,6 +40,20 @@ val built = router().errorFormat(oneLine).use(requireKey).get("/users/:id", (id:
 
 val key = [("X-Key", "k")]
 
+data Invalid(fields: Vector[string])
+
+val withFields: ErrorFormat = (e, _) -> e.value[Invalid]() match
+  Some(invalid) -> Response.text(e.status, s"${e.detail}: ${invalid.fields.mkString(", ")}")
+  None -> Response.text(e.status, e.detail)
+
+val signup = router
+  errorFormat(withFields)
+  get("/signup", () -> StatusError(422, "some fields are not valid").withValue(Invalid(["name", "age"])))
+
+@test("the errors page's format reads the fields an error carries")
+errorsValues()
+  assertEq(got(compiled(signup), "/signup"), "422 some fields are not valid: name, age")
+
 @test("the errors page's `?` passes a query error on as a 400 and a StatusError as itself")
 errorsQuestionMark()
   val table = compiled(halves)
