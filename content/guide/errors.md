@@ -9,8 +9,8 @@ weight: 8
 Every error response turbine makes is a `StatusError(status, detail, headers)`, rendered by one
 function, the router's `ErrorFormat`. That covers the table's `404` and `405`, a typed handler's
 input that does not read as its type (`400`, or an add-on's `415`), a `None` reply, an error a
-handler or a middleware answers, the `500` of a handler that traps, and the answers the server
-makes itself. A handler signals an error as a value, never by trapping.
+handler or a middleware answers, the `500` of either trapping, and the answers the server makes
+itself. A handler signals an error as a value, never by trapping.
 
 A `StatusError` is itself a reply, so a handler answers one directly, or as the error side of a
 `Result[T, StatusError]`, which ends the handler early with the error. `?` passes a parameter's
@@ -36,7 +36,7 @@ val halves = router
 ## The error format
 
 A format is a function from the error and the request (`None` for an answer the server makes
-itself) to the response's headers and body. `errorFormat` sets one on a router, in either form, and a
+before a route has the request) to the response's headers and body. `errorFormat` sets one on a router, in either form, and a
 middleware or a raw handler answers an error through `errorResponse(request, error)`, which renders
 it in the format in scope for the request:
 
@@ -91,13 +91,23 @@ or of every route matching the path, and where several routers stand there, only
 
 ## Traps
 
-A handler that traps is answered `500` in its route's format, and the trap's message is never sent:
-it is the server's to log. Turbine renders it through the failure observer it registers last, just
-before the handler, so a middleware's own `onFailed` observer sees the rendered `500`. A middleware
-that traps before calling its handler is answered by the server's own `500`, which `table.serve`
-renders in the root's format, as it does every answer the server makes before a route has the request
-(`408`, `413`). The table's `errorPage` is that rendering, for [serving](/guide/serving/#error-pages)
-`handle` with the engine's `serve` directly.
+A trap is answered `500` in the route's format, whether the handler traps or a middleware covering it,
+before or after calling it. The trap's message is never sent: it is the server's to log. The `500` is
+rendered before any failure observer runs, so a middleware's `onFailed` observer sees it as the
+response so far. A format that itself traps while rendering is passed over, and the client still gets
+a `500`.
+
+A streamed body whose read fails in the handler or a middleware is answered in the route's format too:
+`413` over the reader's limit, `408` too slow, `400` malformed.
+
+For these answers the format is given the request as the server read it. The method, target, path,
+query, headers and `remote` are there. The body, the route and its parameters, and whatever a
+middleware changed or added with `withValue` are not.
+
+Every answer the server makes before a route or its middleware has the request, such as the `413` of a
+buffered body past `maxBodyBytes`, `table.serve` renders in the root's format. The table's `errorPage`
+is that rendering, for [serving](/guide/serving/#error-pages) `handle` with the engine's `serve`
+directly.
 
 ## Other formats
 

@@ -55,8 +55,8 @@ What only a server can do, the in-process client refuses, trapping with a messag
 
 - a route [streaming its request body](/guide/streaming/);
 - a streamed response;
-- the `500` a trapping handler is answered with. That page is rendered by the server's failure
-  observers, so in-process the handler's trap traps the test, and `served` answers it exactly as a
+- the `500` a trapping handler is answered with. Only a server renders that page, so
+  in-process the handler's trap traps the test, and `served` answers it exactly as a
   deployed server does, in the format the router sets.
 
 The served client answers as a deployed server does in everything else too, the answers the server
