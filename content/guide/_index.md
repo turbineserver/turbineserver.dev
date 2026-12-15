@@ -32,6 +32,8 @@ them; [typed handlers](/guide/typed-handlers/), [route data](/guide/route-data/)
 [the application lifecycle](/guide/lifecycle/) put it in production,
 [an app backed by TernDB](/guide/terndb/) puts a database pool in that lifecycle, and
 [testing](/guide/testing/) asks the table for responses without one.
+[Describing routes](/guide/describing/) has a router say what its routes are, for documentation and
+other programs.
 
 The examples on each page build on those above them, each showing only the imports it adds, and
 every one of them is compiled and checked by this site's tests.

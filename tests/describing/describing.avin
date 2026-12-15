@@ -1,0 +1,70 @@
+module tests.describing
+
+// The describing-routes page's examples, verbatim: the people router with its texts, the line made of
+// each endpoint, and the score body that says its columns.
+import avin.net.http.{Response, ServerRequest}
+
+import dev.turbineserver.turbine.{
+  About, Answer, Content, Endpoint, FromBody, get, Input, Parameter, post, Query, Reply, router, Source, StatusError
+}
+
+import tests.compiled
+
+data Paging(page: int = 1, size: int = 20, sort: string) derives Query
+
+val people = router
+  get("/people", (p: Paging) -> s"page ${p.page}", about = "Everyone, a page at a time")
+  get("/people/:id", (id: long) -> s"person $id", about = About("One person", tags = ["people"], name = "findPerson"))
+
+described(p: Parameter) -> string =
+  s"${p.name}: ${p.types.map(t -> t.text()).mkString(" & ")}${if p.required then "" else ", optional"}"
+
+line(e: Endpoint) -> string
+  val summary = e.about.map(a -> a.summary).getOrElse("")
+  s"${e.method} ${e.pattern} (${e.parameters.map(described).mkString("; ")}) $summary"
+
+val listing = people.endpoints().map(line).mkString("\n")
+
+data Columns(names: Vector[string])
+
+data Score(player: string, points: int)
+
+val scoreContent = Content("text/csv").withValue(Columns(["player", "points"]))
+
+impl Input for Score
+  static source() -> Source = FromBody
+  static read(r: ServerRequest, param: string) -> Result[Score, StatusError] = r.text.split(",") match
+    [player, points] if points.toIntOption().isDefined -> Ok(Score(player, points.toIntOption().get))
+    _ -> Err(StatusError(400, "expected a player and a whole number of points"))
+  static contents() -> Vector[Content] = [scoreContent]
+
+impl Reply for Score
+  toReply() -> Result[Response, StatusError] = Ok(Response.bytes(200, s"$player,$points".utf8, "text/csv"))
+  static answers() -> Vector[Answer] = [Answer(Some(200), Some(scoreContent))]
+
+val scores = router
+  post("/scores", (s: Score) -> Score(s.player, s.points + 1))
+
+val signature = scores.endpoints()(0).signature.get
+val bodyColumns = signature.body.get.contents(0).value[Columns]()
+val answerColumns = signature.answers(0).content.get.value[Columns]()
+
+@test("the listing is the page's, from the router and from its table")
+listed()
+  val want = "GET /people (page: int, optional; size: int, optional; sort: string) Everyone, a page at a time\nGET /people/:id (id: long) One person"
+  assertEq(listing, want)
+  assertEq(compiled(people).endpoints.map(line).mkString("\n"), want)
+
+@test("a builder's route is given its text the same way, and a raw handler has no signature")
+builderText()
+  val check = (_: ServerRequest) -> Response.text(200, "up")
+  val health = router().get("/health", check, about = "Is it up?").endpoints()(0)
+  assertEq(health.about, Some(About("Is it up?")))
+  assert(health.signature.isEmpty)
+
+@test("the score says its columns as a body and as an answer, and its route is served")
+selfDescribing()
+  assertEq(bodyColumns, Some(Columns(["player", "points"])))
+  assertEq(answerColumns, Some(Columns(["player", "points"])))
+  val answer = compiled(scores).handle(ServerRequest("POST", "/scores", [], "ann,3".utf8))
+  assertEq((answer.status, answer.text), (200, "ann,4"))
