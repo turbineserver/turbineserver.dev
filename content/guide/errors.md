@@ -140,7 +140,7 @@ directly.
 
 ## Other formats
 
-A format such as RFC 9457's `application/problem+json` is an add-on's value of `ErrorFormat`, not
-core's. The add-ons that refuse a request, [json-body](/addons/json-body/),
+The [problem-json](/addons/problem-json/) add-on is an `ErrorFormat` rendering errors as RFC 9457's
+`application/problem+json`. The add-ons that refuse a request, [json-body](/addons/json-body/),
 [rate-limit](/addons/rate-limit/) and [static](/addons/static/), raise `StatusError`s, so they take
 whatever format the application sets.

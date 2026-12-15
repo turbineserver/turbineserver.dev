@@ -1,0 +1,44 @@
+module tests.problem_json
+
+// The problem-json page's examples, verbatim: an error's status and detail, a problem with a type and an
+// extension member, and fields that are not valid.
+import dev.turbineserver.problem_json.{InvalidField, invalidFields, Problem, problemErrors}
+import dev.turbineserver.turbine.{errorFormat, get, post, router, StatusError}
+import tests.{compiled, got}
+
+userName(id: long) -> Result[string, StatusError] =
+  if id == 1 then Ok("ada") else Err(StatusError(404, s"there is no user $id"))
+
+val api = router
+  errorFormat(problemErrors)
+  get("/users/:id", (id: long) -> userName(id))
+
+val outOfCredit = Problem("https://example.com/probs/out-of-credit", "You do not have enough credit.")
+
+val shop = router
+  errorFormat(problemErrors)
+  post("/purchases", () -> outOfCredit.with("balance", 30).error(403, "Your balance is 30, but that costs 50."))
+
+val profiles = router
+  errorFormat(problemErrors)
+  post("/profiles", () -> invalidFields([InvalidField("#/age", "must be a positive integer")]))
+
+@test("the problem-json page's api answers an error as a problem")
+problemApi()
+  val table = compiled(api)
+  assertEq(
+    got(table, "/users/7"),
+    "404 {\"title\":\"Not Found\",\"status\":404,\"detail\":\"there is no user 7\"}"
+  )
+  assertEq(got(table, "/users/1"), "200 ada")
+
+@test("the problem-json page's typed problem and its invalid fields are the documents shown")
+problemDocuments()
+  assertEq(
+    got(compiled(shop), "POST", "/purchases"),
+    "403 {\"type\":\"https://example.com/probs/out-of-credit\",\"title\":\"You do not have enough credit.\",\"status\":403,\"detail\":\"Your balance is 30, but that costs 50.\",\"balance\":30}"
+  )
+  assertEq(
+    got(compiled(profiles), "POST", "/profiles"),
+    "422 {\"title\":\"Unprocessable Content\",\"status\":422,\"errors\":[{\"pointer\":\"#/age\",\"detail\":\"must be a positive integer\"}]}"
+  )

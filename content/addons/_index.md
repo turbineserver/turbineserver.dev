@@ -10,8 +10,8 @@ send, or what an access log line looks like, is an **add-on**: a package of its 
 [turbineserver](https://github.com/turbineserver) organisation, taken as a dependency when it is
 needed and versioned on its own.
 
-An add-on is a `Middleware` attached with `use`, a `Handler` given to a route, or a `Router` to
-mount, so it is placed with the same tools as anything else, and covers exactly the subtree it is
+An add-on is a `Middleware` attached with `use`, a `Handler` given to a route, a `Router` to mount, or
+an `ErrorFormat` set with `errorFormat`, so it is placed with the same tools as anything else, and covers exactly the subtree it is
 placed in.
 
 | Add-on | What it is | Placed with |
@@ -25,6 +25,7 @@ placed in.
 | [static](/addons/static/) | Files from a directory, with caching and ranges. | `get("/assets/*file", files(root))` |
 | [proxy](/addons/proxy/) | A reverse proxy to several upstreams, with health checks. | `mount("/api", api.routes)` |
 | [json-body](/addons/json-body/) | JSON request and response bodies for typed handlers. | `(u: Json[NewUser]) -> …` |
+| [problem-json](/addons/problem-json/) | Errors as `application/problem+json`, with types and invalid fields. | `errorFormat(problemErrors)` |
 
 Each add-on's dependency line goes in the project's `avin.hocon` beside turbine's:
 

@@ -73,14 +73,15 @@ expected application/json, found text/plain
 invalid JSON body: expected a string, found a number at name (line 1, column 10)
 ```
 
-To answer them as JSON, set a format on the router:
+To answer them as JSON, set a format such as the [problem-json](/addons/problem-json/) add-on's on the
+router:
 
 ```avin
-import avin.net.http.Response
+import dev.turbineserver.problem_json.problemErrors
 import dev.turbineserver.turbine.errorFormat
 
 val formatted = router
-  errorFormat((e, _) -> Response.json(e.status, s"{\"error\":\"${e.detail}\"}"))
+  errorFormat(problemErrors)
   post("/users", (u: Json[NewUser]) -> Json(User(1, u.value.name), status = 201))
 ```
 
