@@ -91,23 +91,24 @@ val downloads = router
 ### The query
 
 A data type that `derives Query` reads each field from the query parameter of its name, as its type
-reads. A field the query does not give takes its default, and is a `400` where it has none.
+reads. A field the query does not give takes its default. Without one, an `Option` field is `None`, and
+any other is a `400`.
 
 ```avin
 import dev.turbineserver.turbine.Query
 
 data Page(page: int = 1, size: int = 20) derives Query
 
-data Search(term: string, limit: int = 10) derives Query
+data Search(term: string, limit: int = 10, author: Option[string]) derives Query
 
 val catalogue = router
   get("/books", (p: Page) -> s"page ${p.page}, ${p.size} a page")
-  get("/search", (q: Search) -> s"${q.term}, at most ${q.limit}")
+  get("/search", (q: Search) -> s"${q.term} by ${q.author.getOrElse("anyone")}, at most ${q.limit}")
 ```
 
 `/books?page=3` answers `page 3, 20 a page` and `/books` `page 1, 20 a page`; `/search?term=dune`
-answers `dune, at most 10`, while `/search` alone is a `400`, since `term` has no default, and so is
-`/books?page=three`.
+answers `dune by anyone, at most 10`, while `/search` alone is a `400`, since `term` has no default,
+and so is `/books?page=three`.
 
 ### The body
 

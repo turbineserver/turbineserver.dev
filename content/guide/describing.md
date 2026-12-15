@@ -57,7 +57,7 @@ those the handler reads from the query.
 | `name` | The parameter's name, in the pattern or the query. |
 | `place` | `InPath`, `InRest` for a `*name` parameter, or `InQuery`. |
 | `types` | The types it is read as: one as a rule, several where a handler reads it as different types, none where nothing reads it. |
-| `required` | Whether a request must give it. Only a query parameter with a default need not be given. |
+| `required` | Whether a request must give it. Only a query parameter with a default or of an `Option` type need not be given. |
 
 An endpoint's `signature` says what a typed handler reads and answers besides. Its `body` is the body
 the handler reads, if it reads one, with whether it is `streamed`. Its `answers` are those the

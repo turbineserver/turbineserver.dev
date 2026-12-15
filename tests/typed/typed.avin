@@ -27,11 +27,11 @@ val downloads = router
 
 data Page(page: int = 1, size: int = 20) derives Query
 
-data Search(term: string, limit: int = 10) derives Query
+data Search(term: string, limit: int = 10, author: Option[string]) derives Query
 
 val catalogue = router
   get("/books", (p: Page) -> s"page ${p.page}, ${p.size} a page")
-  get("/search", (q: Search) -> s"${q.term}, at most ${q.limit}")
+  get("/search", (q: Search) -> s"${q.term} by ${q.author.getOrElse("anyone")}, at most ${q.limit}")
 
 data Plain(text: string)
 
@@ -87,7 +87,8 @@ typedQuery()
   val table = compiled(catalogue)
   assertEq(got(table, "/books?page=3"), "200 page 3, 20 a page")
   assertEq(got(table, "/books"), "200 page 1, 20 a page")
-  assertEq(got(table, "/search?term=dune"), "200 dune, at most 10")
+  assertEq(got(table, "/search?term=dune"), "200 dune by anyone, at most 10")
+  assertEq(got(table, "/search?term=dune&author=herbert"), "200 dune by herbert, at most 10")
   assertEq(table.handle(ServerRequest("GET", "/search")).status, 400)
   assertEq(table.handle(ServerRequest("GET", "/books?page=three")).status, 400)
 
