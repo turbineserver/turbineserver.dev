@@ -13,7 +13,7 @@ The program depends on turbine and these add-ons, and on Avin's `config` package
 ```hocon
 dependencies {
   turbine { git = "github.com/turbineserver/turbine", version = "0.0.17" }
-  acme { git = "github.com/turbineserver/acme", version = "0.0.1" }
+  acme { git = "github.com/turbineserver/acme", version = "0.0.2" }
   static { git = "github.com/turbineserver/static", version = "0.0.3" }
   compress { git = "github.com/turbineserver/compress", version = "0.0.3" }
   proxy { git = "github.com/turbineserver/proxy", version = "0.0.3" }
@@ -182,6 +182,11 @@ and no one else:
 ```sh
 sudo install -d -o site -g site -m 0700 /var/lib/site/certificates
 ```
+
+To deploy a new version without dropping requests, both servers take `listen`: give `serve` and
+`redirects` the same `ListenOptions(reusePort = true, ...)` as in
+[Restarting without dropping requests](/guide/lifecycle/#restarting-without-dropping-requests), and the
+new process binds ports 443 and 80 while the old one drains.
 
 ## Before the first start
 

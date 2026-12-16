@@ -12,7 +12,7 @@ for a program that wants to ask for certificates itself.
 
 ```hocon
 dependencies {
-  acme { git = "github.com/turbineserver/acme", version = "0.0.1" }
+  acme { git = "github.com/turbineserver/acme", version = "0.0.2" }
 }
 ```
 
@@ -76,6 +76,10 @@ answers the challenge, and so does any server of your own whose handler is wrapp
 it answers the challenge pages and gives every other request to `next`. A path under
 `/.well-known/acme-challenge/` that is no challenge being shown is `404`, never `next`'s.
 `redirecting(httpsPort)` is the redirecting handler alone.
+
+`serve` and `redirects()` both take `listen`, the socket options to bind with. Giving both
+`reusePort = true` lets a new process bind ports 443 and 80 while the old one drains, as in
+[Restarting without dropping requests](/guide/lifecycle/#restarting-without-dropping-requests).
 
 ## Staging and production
 

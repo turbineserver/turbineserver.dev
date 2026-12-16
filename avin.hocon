@@ -14,7 +14,7 @@ dependencies {
   metrics { git = "github.com/turbineserver/metrics", version = "0.0.3" }
   rate-limit { git = "github.com/turbineserver/rate-limit", version = "0.0.3" }
   proxy { git = "github.com/turbineserver/proxy", version = "0.0.3" }
-  acme { git = "github.com/turbineserver/acme", version = "0.0.1" }
+  acme { git = "github.com/turbineserver/acme", version = "0.0.2" }
   json-body { git = "github.com/turbineserver/json-body", version = "0.0.5" }
   problem-json { git = "github.com/turbineserver/problem-json", version = "0.0.1" }
   terndb { git = "github.com/terndb/terndb-avin", version = "0.0.1" }

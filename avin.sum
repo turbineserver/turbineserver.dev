@@ -16,3 +16,4 @@ github.com/avin-lang/config v0.0.1 sha256:0c49167f059f0e8afddd921a11e9b5a38e7eeb
 github.com/avin-lang/hocon v0.0.1 sha256:407bf6889963c4d759c395ccd91968fc544988c28b27162c6922b244376f26b9
 github.com/turbineserver/acme v0.0.1 sha256:9ec8324949000cd0a18861c5d88a7a6d5e4f1ee9d0626510df3ba0d3dc32e0a3
 github.com/turbineserver/proxy v0.0.3 sha256:17339888d2b52b73f9aabae7ee9780667703b8465bcf1682d52980b2bd01aa03
+github.com/turbineserver/acme v0.0.2 sha256:2577071a512c6853fc6c56dbb836f8a370565525873bc87bfe9626f165aab52a
