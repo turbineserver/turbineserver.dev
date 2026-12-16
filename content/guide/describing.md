@@ -14,17 +14,39 @@ Every verb takes a text for its route as `about`: a summary alone, or an `About`
 `description`, `tags` and a `name` as well.
 
 ```avin
-import dev.turbineserver.turbine.{About, get, Query, router}
+import dev.turbineserver.turbine.{About, Describe, get, Query, router}
 
-data Paging(page: int = 1, size: int = 20, sort: string) derives Query
+data Paging(@Describe("The page to show") page: int = 1, size: int = 20, sort: string) derives Query
 
 val people = router
   get("/people", (p: Paging) -> s"page ${p.page}", about = "Everyone, a page at a time")
-  get("/people/:id", (id: long) -> s"person $id", about = About("One person", tags = ["people"], name = "findPerson"))
+  get(
+    "/people/:id",
+    (id: long) -> s"person $id",
+    about = About("One person", tags = ["people"], name = "findPerson", parameters = {"id": "Their number"})
+  )
 ```
 
 As a builder, a route is given its text the same way: `router().get("/health", check, about = "Is it up?")`.
 Turbine gives the text back as written and checks none of it, so two routes may have one `name`.
+
+## A text for a parameter
+
+Each parameter can be described as well, in one of two ways. A field of a `Query` or `RouteData` type
+says what its parameter is with `@Describe`, for every route that reads the type. A route's `About`
+describes any of its parameters by name in `parameters`, which is the way for a handler that reads plain
+values such as `id: long`.
+
+A parameter described more than once takes one text. The route's `About.parameters` text of its name
+wins where there is one, since it is written for that route alone. Otherwise it is the first
+`@Describe` text among the fields that read the parameter, in the order the handler reads them.
+
+A name in `parameters` that is no parameter of the route is an error that `compile` reports,
+`UnknownDescribedParameter`, before the server listens:
+
+```text
+the route GET `/users/:id` describes the parameter `ident`, which it does not have
+```
 
 ## Reading the descriptions
 
@@ -34,8 +56,10 @@ has its `method`, its full `pattern`, its `about` and its `parameters`:
 ```avin
 import dev.turbineserver.turbine.{Endpoint, Parameter}
 
-described(p: Parameter) -> string =
-  s"${p.name}: ${p.types.map(t -> t.text()).mkString(" & ")}${if p.required then "" else ", optional"}"
+described(p: Parameter) -> string
+  val optional = if p.required then "" else ", optional"
+  val text = if p.description.isEmpty then "" else " - " + p.description
+  s"${p.name}: ${p.types.map(t -> t.text()).mkString(" & ")}$optional$text"
 
 line(e: Endpoint) -> string
   val summary = e.about.map(a -> a.summary).getOrElse("")
@@ -45,8 +69,8 @@ val listing = people.endpoints().map(line).mkString("\n")
 ```
 
 ```text
-GET /people (page: int, optional; size: int, optional; sort: string) Everyone, a page at a time
-GET /people/:id (id: long) One person
+GET /people (page: int, optional - The page to show; size: int, optional; sort: string) Everyone, a page at a time
+GET /people/:id (id: long - Their number) One person
 ```
 
 `parameters` lists each parameter once: those the full pattern binds, mount prefixes included, then
@@ -58,6 +82,7 @@ those the handler reads from the query.
 | `place` | `InPath`, `InRest` for a `*name` parameter, or `InQuery`. |
 | `types` | The types it is read as: one as a rule, several where a handler reads it as different types, none where nothing reads it. |
 | `required` | Whether a request must give it. Only a query parameter with a default or of an `Option` type need not be given. |
+| `description` | The text that describes it, empty where nothing does. |
 
 An endpoint's `signature` says what a typed handler reads and answers besides. Its `body` is the body
 the handler reads, if it reads one, with whether it is `streamed`. Its `answers` are those the

@@ -5,19 +5,26 @@ module tests.describing
 import avin.net.http.{Response, ServerRequest}
 
 import dev.turbineserver.turbine.{
-  About, Answer, Content, Endpoint, FromBody, get, Input, Parameter, post, Query, Reply, router, Source, StatusError
+  About, Answer, Content, Describe, Endpoint, FromBody, get, Input, Parameter, post, Query, Reply, router, Source,
+  StatusError
 }
 
-import tests.compiled
+import tests.{compiled, problemsOf}
 
-data Paging(page: int = 1, size: int = 20, sort: string) derives Query
+data Paging(@Describe("The page to show") page: int = 1, size: int = 20, sort: string) derives Query
 
 val people = router
   get("/people", (p: Paging) -> s"page ${p.page}", about = "Everyone, a page at a time")
-  get("/people/:id", (id: long) -> s"person $id", about = About("One person", tags = ["people"], name = "findPerson"))
+  get(
+    "/people/:id",
+    (id: long) -> s"person $id",
+    about = About("One person", tags = ["people"], name = "findPerson", parameters = {"id": "Their number"})
+  )
 
-described(p: Parameter) -> string =
-  s"${p.name}: ${p.types.map(t -> t.text()).mkString(" & ")}${if p.required then "" else ", optional"}"
+described(p: Parameter) -> string
+  val optional = if p.required then "" else ", optional"
+  val text = if p.description.isEmpty then "" else " - " + p.description
+  s"${p.name}: ${p.types.map(t -> t.text()).mkString(" & ")}$optional$text"
 
 line(e: Endpoint) -> string
   val summary = e.about.map(a -> a.summary).getOrElse("")
@@ -51,9 +58,14 @@ val answerColumns = signature.answers(0).content.get.value[Columns]()
 
 @test("the listing is the page's, from the router and from its table")
 listed()
-  val want = "GET /people (page: int, optional; size: int, optional; sort: string) Everyone, a page at a time\nGET /people/:id (id: long) One person"
+  val want = "GET /people (page: int, optional - The page to show; size: int, optional; sort: string) Everyone, a page at a time\nGET /people/:id (id: long - Their number) One person"
   assertEq(listing, want)
   assertEq(compiled(people).endpoints.map(line).mkString("\n"), want)
+
+@test("a name in About.parameters that is no parameter of the route does not compile")
+unknownDescribed()
+  val r = router().get("/users/:id", (id: long) -> "x", about = About("A user", parameters = {"ident": "The user"}))
+  assertEq(problemsOf(r), "the route GET `/users/:id` describes the parameter `ident`, which it does not have")
 
 @test("a builder's route is given its text the same way, and a raw handler has no signature")
 builderText()
