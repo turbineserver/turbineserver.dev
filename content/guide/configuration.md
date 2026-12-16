@@ -26,6 +26,7 @@ field with a default may be left out, and a field whose type is a data type is a
 
 ```avin
 import avin.net.http.Response
+import avin.process.exit
 import avin.time.{Duration, seconds}
 import dev.avinlang.config
 import dev.avinlang.config.{FromConfig, Invalid, Secret, Validate}
@@ -62,13 +63,17 @@ routes(settings: Settings) -> Router = router
 
 main()
   config.load[Settings]("app.hocon", env = "APP") match
-    Err(e) -> eprintln(e)
+    Err(e) ->
+      eprintln(e)
+      exit(1)
     Ok(settings) ->
       val table = routes(settings).compile().ok.get
       val life = lifecycle([], grace = settings.grace)
       life.serve(table, settings.host, settings.port) match
         Ok(_) -> ()
-        Err(e) -> eprintln(e.message)
+        Err(e) ->
+          eprintln(e.message)
+          exit(1)
 ```
 
 The routes take the settings they need as an argument, as they take a service, so a test builds the

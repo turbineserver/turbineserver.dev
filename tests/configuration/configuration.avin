@@ -3,6 +3,7 @@ module tests.configuration
 // The configuration page's examples: a settings type read at startup and fed to the server, then what
 // the page says of overrides, secrets from files and the problems of a mistaken run.
 import avin.net.http.Response
+import avin.process.exit
 import avin.time.{Duration, seconds}
 import dev.avinlang.config
 import dev.avinlang.config.{FromConfig, Invalid, Secret, Validate}
@@ -27,13 +28,17 @@ routes(settings: Settings) -> Router = router
 
 main()
   config.load[Settings]("app.hocon", env = "APP") match
-    Err(e) -> eprintln(e)
+    Err(e) ->
+      eprintln(e)
+      exit(1)
     Ok(settings) ->
       val table = routes(settings).compile().ok.get
       val life = lifecycle([], grace = settings.grace)
       life.serve(table, settings.host, settings.port) match
         Ok(_) -> ()
-        Err(e) -> eprintln(e.message)
+        Err(e) ->
+          eprintln(e.message)
+          exit(1)
 
 private file() -> string = "database {\n  url = \"postgres://db/app\"\n  poolSize = 4\n}\n"
 
