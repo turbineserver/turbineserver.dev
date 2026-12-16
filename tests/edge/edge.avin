@@ -1,0 +1,207 @@
+module tests.edge
+
+// The serving-on-the-internet page's program, verbatim, compiled and never run as written, since it would
+// bind ports 80 and 443 and ask Let's Encrypt for certificates. Its pieces are run over loopback with no
+// authority: the program's own lifecycle, with its port-80 server, certificates and proxy, serving the
+// site's table without TLS, so the certificates never hear that a server listens and ask for nothing.
+import avin.net.http.Response
+import avin.process.exit
+import avin.time.seconds
+import dev.avinlang.config
+import dev.avinlang.config.FromConfig
+import dev.turbineserver.access_log.accessLog
+import dev.turbineserver.acme.{AutoCertificates, DirectoryStorage, LetsEncrypt, LetsEncryptStaging}
+import dev.turbineserver.compress.compress
+import dev.turbineserver.health.{check, Check, health, Health}
+import dev.turbineserver.proxy.{HealthCheck, ReverseProxy}
+import dev.turbineserver.rate_limit.rateLimit
+import dev.turbineserver.static.files
+import dev.turbineserver.turbine.{get, host, lifecycle, mount, router, Router, scope, use}
+
+import avin.fs
+import avin.net.TcpServer
+import avin.net.http
+import avin.net.http.{Client, ServerRequest, Text, WebSocket, webSocket}
+import avin.threads.{Atomic, sleep, spawn}
+import avin.time.millis
+import dev.turbineserver.turbine.Ready
+
+data Settings(
+    name: string,
+    contact: string,
+    upstreams: Vector[string],
+    storage: string = "/var/lib/site/certificates",
+    root: string = "/srv/site/public",
+    staging: bool = false,
+    address: string = "0.0.0.0",
+    httpPort: int = 80,
+    httpsPort: int = 443
+) derives FromConfig
+
+// The site: `www.` sent to the bare name, the health routes, the API forwarded to the upstreams and
+// every other path a file, compressed where that is worth it, each request logged.
+routes(settings: Settings, api: ReverseProxy, ops: Health) -> Router = router
+  use(accessLog())
+  host(s"www.${settings.name}")
+    get("/*rest", r -> Response.empty(308).withHeader("Location", s"https://${settings.name}${r.target}"))
+  mount("/", ops.routes())
+  scope("/api")
+    use(rateLimit(20, seconds(1), burst = 40))
+    mount("/", api.routes)
+  scope("/")
+    use(compress())
+    get("/*page", files(settings.root))
+
+// What the program serves with, made from its settings.
+class Site(settings: Settings)
+  val certificates = AutoCertificates(
+    [settings.name, s"www.${settings.name}"],
+    settings.contact,
+    DirectoryStorage(settings.storage),
+    agreesToTerms = true,
+    authority = if settings.staging then LetsEncryptStaging else LetsEncrypt
+  )
+  val api = ReverseProxy(
+    settings.upstreams,
+    stripPrefix = "/api",
+    healthCheck = Some(HealthCheck("/health", seconds(5)))
+  )
+  val redirects = certificates.redirects(settings.address, settings.httpPort, settings.httpsPort)
+  val life = lifecycle([redirects, certificates, api], grace = seconds(5), deadline = seconds(30))
+  val ops = health(life, [held(certificates)], readyPath = "/healthz")
+  val table = routes(settings, api, ops).compile().ok.get
+
+// A check that passes while every name has a valid certificate.
+held(certificates: AutoCertificates) -> Check =
+  check("certificates", () -> if certificates.allValid() then Ok(()) else Err("a name has no valid certificate"))
+
+main()
+  config.load[Settings]("app.hocon", env = "APP") match
+    Err(e) ->
+      eprintln(e)
+      exit(1)
+    Ok(settings) ->
+      val site = Site(settings)
+      site.life.run(() -> site.certificates.serve(site.table, settings.address, settings.httpsPort)) match
+        Ok(_) -> ()
+        Err(e) ->
+          eprintln(e.message)
+          exit(1)
+
+// The page's `app.hocon`.
+private file() -> string =
+  "name = \"example.com\"\ncontact = \"admin@example.com\"\nupstreams = [\"http://10.0.0.5:8080\", \"http://10.0.0.6:8080\"]\n"
+
+// An upstream answering a WebSocket at `/ws` with its own messages, and every other path, `/health`
+// among them, with that path.
+private upstream() -> TcpServer = http.serve("127.0.0.1", 0, upstreamAnswer).ok.get
+
+private upstreamAnswer(r: ServerRequest) -> Response = r.path match
+  "/ws" -> webSocket(r, ws -> _ = ws.serve(m -> m match
+    Text(t) -> _ = ws.send(t)
+    _ -> ()))
+  p -> Response.text(200, s"upstream $p")
+
+// The page's settings with the storage and the files under `dir`, `up` the one upstream, and every
+// server on loopback, port 80's on any free port and the https port given as 8443.
+private settingsFor(dir: string, up: TcpServer) -> Settings = config.parse[Settings](
+  file(),
+  "app.hocon",
+  "APP",
+  {
+    "APP_STORAGE": dir + "/certificates",
+    "APP_ROOT": dir + "/public",
+    "APP_UPSTREAMS": s"http://127.0.0.1:${up.port()}",
+    "APP_ADDRESS": "127.0.0.1",
+    "APP_HTTP_PORT": "0",
+    "APP_HTTPS_PORT": "8443"
+  }
+).ok.get
+
+// The status and the header `name` of the answer to `GET url` sent with `headers`, redirects not followed.
+private headerOf(url: string, headers: Vector[(string, string)], name: string) -> string
+  val response = Client(maxRedirects = 0).get(url, headers).ok.get
+  s"${response.status} ${response.header(name).getOrElse("-")}"
+
+// The status and trimmed body of the answer to `GET url` sent with `headers`.
+private textOf(url: string, headers: Vector[(string, string)] = []) -> string
+  val response = Client(maxRedirects = 0).get(url, headers).ok.get
+  s"${response.status} ${response.text.trim}"
+
+@test("the page's settings file reads, with staging off and the servers on every address unless set")
+settingsFile()
+  val settings = config.parse[Settings](file(), "app.hocon", "APP").ok.get
+  assertEq(settings.name, "example.com")
+  assertEq(settings.upstreams, ["http://10.0.0.5:8080", "http://10.0.0.6:8080"])
+  assertEq(
+    s"${settings.staging} ${settings.address} ${settings.httpPort} ${settings.httpsPort}",
+    "false 0.0.0.0 80 443"
+  )
+  assertEq(settings.storage, "/var/lib/site/certificates")
+  val staging = config.parse[Settings](file(), "app.hocon", "APP", {"APP_STAGING": "true"}).ok.get
+  assert(staging.staging)
+  assertEq(Site(staging).certificates.authority, LetsEncryptStaging)
+  assertEq(Site(settings).certificates.authority, LetsEncrypt)
+
+@test("the certificates are for the name and its `www.`, and none is valid before one is obtained")
+certificateNames()
+  val site = Site(config.parse[Settings](file(), "app.hocon", "APP").ok.get)
+  assertEq(site.certificates.hosts, ["example.com", "www.example.com"])
+  assert(!site.certificates.allValid())
+
+@test(
+  "the program's lifecycle serves the site over loopback: files compressed, the API and a WebSocket forwarded and limited, `www.` and port 80 redirected, `/healthz` following the certificates, and a drain at the end"
+)
+programOverLoopback()
+  val dir = fs.createTempDir("edge-page").ok.get
+  defer _ = fs.removeDirAll(dir)
+  assert(fs.writeText(dir + "/public/index.html", "<p>" + "welcome ".repeat(200) + "</p>\n", createParents = true).isOk)
+  val up = upstream()
+  defer up.shutdown()
+  val site = Site(settingsFor(dir, up))
+  val life = site.life
+  val redirects = site.redirects
+  val port = Atomic(0)
+  val observed = spawn(() ->
+    while life.state() != Ready do sleep(millis(5))
+    val base = s"http://127.0.0.1:${port.load()}"
+    val bare = [("Host", "example.com")]
+    val plain = redirects.get().port()
+    val ws = WebSocket.connect(s"ws://127.0.0.1:${port.load()}/api/ws").ok.get
+    val echoed = ws.send("hello").isOk && ws.receive().ok == Some(Text("hello"))
+    _ = ws.close()
+    val seen = [
+      headerOf(base + "/", bare :+ ("Accept-Encoding", "gzip"), "Content-Encoding"),
+      textOf(base + "/api/users/7?full=1", bare),
+      s"websocket $echoed",
+      headerOf(base + "/a?x=1", [("Host", "www.example.com")], "Location"),
+      textOf(base + "/healthz?verbose", bare),
+      textOf(base + "/livez", bare),
+      headerOf(s"http://127.0.0.1:$plain/a/b?x=1", [("Host", "www.example.com")], "Location"),
+      textOf(s"http://127.0.0.1:$plain/", [("Host", "other.example.org")])
+    ]
+    val limited = (0 ..< 100).map(_ -> Client().get(base + "/api/x", bare).ok.get.status).filter(s -> s == 429).length
+    val after = textOf(base + "/livez", bare)
+    life.requestStop()
+    seen :+ s"limited ${limited > 0}" :+ after)
+  val ended = life.run(() ->
+    val server = site.table.serve("127.0.0.1", 0)
+    server.foreach(s -> port.store(s.port()))
+    server).ok.get
+  assertEq(
+    observed.join(),
+    [
+      "200 gzip",
+      "200 upstream /users/7",
+      "websocket true",
+      "308 https://example.com/a?x=1",
+      "503 [-] certificates failed: a name has no valid certificate\nfailed",
+      "200 ok",
+      "308 https://www.example.com:8443/a/b?x=1",
+      "421 Misdirected Request",
+      "limited true",
+      "200 ok"
+    ]
+  )
+  assert(ended.drained)
+  assert(ended.stopFailures.isEmpty)
