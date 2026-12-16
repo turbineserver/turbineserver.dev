@@ -16,7 +16,7 @@ dependencies {
   acme { git = "github.com/turbineserver/acme", version = "0.0.2" }
   static { git = "github.com/turbineserver/static", version = "0.0.3" }
   compress { git = "github.com/turbineserver/compress", version = "0.0.3" }
-  proxy { git = "github.com/turbineserver/proxy", version = "0.0.3" }
+  proxy { git = "github.com/turbineserver/proxy", version = "0.0.4" }
   health { git = "github.com/turbineserver/health", version = "0.0.4" }
   access-log { git = "github.com/turbineserver/access-log", version = "0.0.3" }
   rate-limit { git = "github.com/turbineserver/rate-limit", version = "0.0.3" }

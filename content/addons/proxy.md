@@ -11,7 +11,7 @@ one failing its check until it passes again.
 
 ```hocon
 dependencies {
-  proxy { git = "github.com/turbineserver/proxy", version = "0.0.3" }
+  proxy { git = "github.com/turbineserver/proxy", version = "0.0.4" }
 }
 ```
 
@@ -102,8 +102,8 @@ its `Upgrade` not forwarded.
   `Connection: Upgrade`, or naming a protocol the client did not ask for) is `502`, and the upstream
   passed over for `cooldown`. An `Upgrade` naming no protocol is `400`.
 
-A client that leaves before its `101` reaches it never takes the connection: the upstream's is closed
-once `timeout` has passed (30 seconds where `timeout` is zero).
+A client that leaves before its `101` reaches it never takes the connection: the upstream's is closed at
+once.
 
 ## When a body breaks off
 
