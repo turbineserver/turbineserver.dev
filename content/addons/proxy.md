@@ -11,7 +11,7 @@ one failing its check until it passes again.
 
 ```hocon
 dependencies {
-  proxy { git = "github.com/turbineserver/proxy", version = "0.0.2" }
+  proxy { git = "github.com/turbineserver/proxy", version = "0.0.3" }
 }
 ```
 
@@ -57,7 +57,7 @@ which goes before the request's. For a single route, `api.handler` is the handle
 The method, the path, the query as it was written, the headers and the body. The hop-by-hop headers,
 `Connection` and the headers it names, `Keep-Alive`, `Proxy-Authenticate`, `Proxy-Authorization`,
 `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding` and `Upgrade`, describe one connection and
-are not forwarded, in either direction. The `Host` sent is the upstream's own unless
+are not forwarded, in either direction, except for an upgrade (below). The `Host` sent is the upstream's own unless
 `preserveHost = true` asks for the client's.
 
 The upstream is told who asked with `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host` and
@@ -78,6 +78,32 @@ once.
 A body over `maxBodyBytes` (100 MiB unless given) is answered `413`: one whose `Content-Length` says
 so without an upstream being asked, and a chunked one when it passes the limit, where no response has
 begun.
+
+## WebSockets and other upgrades
+
+A request asking to upgrade its connection, by an `Upgrade` header that its `Connection` names, is
+passed on to the upstream: a WebSocket, or any other protocol the client asks for. It goes to the
+next upstream in turn as any request does, with the same path, the same forwarding headers, and its
+`Upgrade` and `Connection: Upgrade`; the other hop-by-hop headers are left out. A body it has is read
+whole first, within `maxBodyBytes`. An `Upgrade` without `Connection: Upgrade` is an ordinary request,
+its `Upgrade` not forwarded.
+
+- **The upstream agrees** with a `101`: the client is answered that `101`, with the headers the
+  upstream sent (`Sec-WebSocket-Accept`, `Sec-WebSocket-Protocol` and the rest). From then on the
+  connection is no longer HTTP: its bytes are carried to the upstream and the upstream's back as they
+  arrive. An end that finishes sending has that passed on to the other, which can still send. Both
+  connections are closed once both ends have finished, either is gone, nothing has moved either way
+  for `upgradeIdleTimeout` (10 minutes unless given, zero for no limit), or the server stops.
+  `maxBodyBytes` and `timeout` do not apply to what is carried.
+- **The upstream declines**, answering anything else: its answer is passed on as an ordinary
+  response is, its body read whole.
+- **The upstream fails**: as for any request (below). One down is passed over, the next one tried,
+  and `502` once none is left. A `101` that does not answer the request (in HTTP/1.0, without
+  `Connection: Upgrade`, or naming a protocol the client did not ask for) is `502`, and the upstream
+  passed over for `cooldown`. An `Upgrade` naming no protocol is `400`.
+
+A client that leaves before its `101` reaches it never takes the connection: the upstream's is closed
+once `timeout` has passed (30 seconds where `timeout` is zero).
 
 ## When a body breaks off
 
@@ -112,7 +138,3 @@ also ends any cooldown. A `ReverseProxy` is a turbine `Service`: given to the
 [lifecycle](/guide/lifecycle/), as above, it checks every upstream once before the server listens,
 then every interval until the lifecycle stops it. Without a health check its start does nothing and
 its stop closes the connections it keeps.
-
-## What it does not do
-
-- A request to upgrade to a WebSocket is answered `501`: WebSocket connections are not forwarded.
