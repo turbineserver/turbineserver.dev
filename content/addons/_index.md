@@ -24,6 +24,7 @@ placed in.
 | [health](/addons/health/) | Liveness and readiness routes that follow the lifecycle. | `mount("/", ops.routes())` |
 | [static](/addons/static/) | Files from a directory, with caching and ranges. | `get("/assets/*file", files(root))` |
 | [proxy](/addons/proxy/) | A reverse proxy to several upstreams, with health checks. | `mount("/api", api.routes)` |
+| [acme](/addons/acme/) | Certificates from Let's Encrypt, obtained and renewed by the server. | `lifecycle([certificates.redirects(), certificates])` |
 | [json-body](/addons/json-body/) | JSON request and response bodies for typed handlers. | `(u: Json[NewUser]) -> …` |
 | [problem-json](/addons/problem-json/) | Errors as `application/problem+json`, with types and invalid fields. | `errorFormat(problemErrors)` |
 

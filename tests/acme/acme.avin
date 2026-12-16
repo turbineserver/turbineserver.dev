@@ -1,0 +1,112 @@
+module tests.acme
+
+// The acme page's examples, compiled and never run, since they would ask a real authority for
+// certificates on ports 80 and 443; and what the page says of port 80 and of a certificate not yet
+// held, checked over loopback with no authority.
+import avin.net.http
+import avin.net.http.{Client, Handler, Response}
+import avin.net.tls.TlsServer
+import avin.process.exit
+
+import dev.turbineserver.acme.{
+  AutoCertificates, CertificateEvent, DirectoryStorage, Http01, LetsEncryptStaging, TlsAlpn01, logEvent
+}
+
+import dev.turbineserver.health.{check, health}
+import dev.turbineserver.turbine.{get, lifecycle, mount, router}
+
+pageMain()
+  val certificates = AutoCertificates(
+    ["example.com", "www.example.com"],
+    "admin@example.com",
+    DirectoryStorage("/var/lib/shop/certificates"),
+    agreesToTerms = true
+  )
+  val site = router
+    get("/", () -> "Hello over https")
+  val table = site.compile().ok.get
+  val life = lifecycle([certificates.redirects(), certificates])
+  life.run(() -> certificates.serve(table)) match
+    Ok(_) -> ()
+    Err(e) ->
+      eprintln(e.message)
+      exit(1)
+
+trial(usual: TlsServer) -> AutoCertificates = AutoCertificates(
+  ["example.com"],
+  "admin@example.com",
+  DirectoryStorage("/var/lib/shop/certificates"),
+  agreesToTerms = true,
+  authority = LetsEncryptStaging,
+  kinds = [TlsAlpn01, Http01],
+  fallback = Some(usual),
+  onEvent = (e: CertificateEvent) ->
+    logEvent(e)
+    if e.isTrouble then eprintln(s"page the operator: $e")
+)
+
+healthMain()
+  val certificates = AutoCertificates(
+    ["example.com"],
+    "admin@example.com",
+    DirectoryStorage("/var/lib/shop/certificates"),
+    agreesToTerms = true
+  )
+  val life = lifecycle([certificates.redirects(), certificates])
+  val ops = health(
+    life,
+    [
+      check("certificates", () -> if certificates.allValid() then Ok(()) else Err("a name has no valid certificate"))
+    ]
+  )
+  val site = router
+    get("/", () -> "Hello over https")
+    mount("/", ops.routes())
+  val table = site.compile().ok.get
+  life.run(() -> certificates.serve(table)) match
+    Ok(_) -> ()
+    Err(e) ->
+      eprintln(e.message)
+      exit(1)
+
+// Certificates for `names` kept in a directory that is never opened.
+held(names: Vector[string]) -> AutoCertificates = AutoCertificates(
+  names,
+  "",
+  DirectoryStorage("/nonexistent/acme-page-test"),
+  agreesToTerms = true
+)
+
+@test("a name with no certificate yet is not valid, and its status holds no dates or failure")
+nothingHeldYet()
+  val certificates = held(["Example.COM", "www.example.com"])
+  assert(!certificates.allValid())
+  val all = certificates.status()
+  assertEq(all.map(s -> s.name), ["example.com", "www.example.com"])
+  assert(all.forall(s -> s.notAfter.isEmpty && s.renewAt.isEmpty && s.failure.isEmpty))
+
+@test("a name given twice is held once")
+namesOnce()
+  assertEq(held(["a.example.com", "A.example.com"]).status().length, 1)
+
+@test("redirecting sends a held name to https with 308 and any other Host to 421")
+redirectsAndMisdirects()
+  val server = http.serve("127.0.0.1", 0, held(["example.com"]).redirecting()).ok.get
+  defer server.shutdown()
+  val base = s"http://127.0.0.1:${server.port()}"
+  val known = Client(maxRedirects = 0).get(base + "/a/b?x=1", [("Host", "example.com")]).ok.get
+  assertEq(known.status, 308)
+  assertEq(known.header("Location"), Some("https://example.com/a/b?x=1"))
+  assertEq(http.get(base + "/", [("Host", "other.example.org")]).ok.get.status, 421)
+
+@test("answering gives a path outside the challenges to the handler and an unshown challenge 404")
+answeringPaths()
+  val next: Handler = _ -> Response.text(200, "next")
+  val server = http.serve("127.0.0.1", 0, held(["example.com"]).answering(next)).ok.get
+  defer server.shutdown()
+  val base = s"http://127.0.0.1:${server.port()}"
+  assertEq(http.get(base + "/x", [("Host", "example.com")]).ok.get.text, "next")
+  assertEq(http.get(base + "/.well-known/acme-challenge/token", [("Host", "example.com")]).ok.get.status, 404)
+
+@test("the page's trial value compiles")
+trialCompiles() = assert(true)
