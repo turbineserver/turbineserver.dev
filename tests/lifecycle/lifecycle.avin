@@ -10,7 +10,8 @@ import avin.threads.{Atomic, sleep, spawn}
 import avin.time.{millis, seconds}
 
 import dev.turbineserver.turbine.{
-  forcedStatus, get, lifecycle, Lifecycle, Ready, router, Router, RouteTable, service, Service, StartFailed, Starting
+  forcedStatus, get, lifecycle, Lifecycle, Ready, router, Router, RouteTable, service, Service,
+  StartFailed, Starting
 }
 
 import tests.compiled
@@ -29,14 +30,22 @@ class Pool(val url: string): Service
     open.store(false)
     Ok(())
 
-  query(sql: string) -> string = if open.load() then s"the rows of $sql" else fail("the pool is closed")
+  query(sql: string) -> string = if open.load() then s"the rows of $sql" else fail(
+    "the pool is closed"
+  )
 
   isOpen() -> bool = open.load()
 
 // The routes, given the pool they read and the lifecycle whose state they answer.
 routes(pool: Pool, life: Lifecycle) -> Router = router
   get("/items", () -> pool.query("items"))
-  get("/readyz", () -> if life.isReady() then Response.text(200, "ok") else Response.text(503, s"${life.state()}"))
+  get(
+    "/readyz",
+    () -> if life.isReady() then Response.text(200, "ok") else Response.text(
+      503,
+      s"${life.state()}",
+    ),
+  )
 
 main()
   val pool = Pool("postgres://localhost/shop")
@@ -44,7 +53,7 @@ main()
   val life = lifecycle([pool, mailer], grace = seconds(5), deadline = seconds(30))
   val table = routes(pool, life).compile().ok.get
   life.serve(table, "0.0.0.0", 8080) match
-    Ok(ended) -> if !ended.drained then eprintln("requests were still running at the deadline")
+    Ok(ended) -> if not ended.drained then eprintln("requests were still running at the deadline")
     Err(e) -> eprintln(e.message)
 
 // A service that records its start and its stop in `log`.
@@ -59,15 +68,21 @@ recording(name: string, log: Atomic[Vector[string]]) -> Service = service(
 
 )
 
-@test("the lifecycle page's shop answers from its pool and a readiness route, and closes the pool once stopped")
+@test(
+  "the lifecycle page's shop answers from its pool and a readiness route, and closes the pool once stopped"
+)
 lifecycleShopRuns()
   val pool = Pool("postgres://localhost/shop")
-  val life = lifecycle([pool, service("mailer", () -> Ok(()), () -> Ok(()))], grace = millis(10), signals = [])
+  val life = lifecycle(
+    [pool, service("mailer", () -> Ok(()), () -> Ok(()))],
+    grace = millis(10),
+    signals = [],
+  )
   val table = compiled(routes(pool, life))
   assertEq(life.state(), Starting)
   val port = Atomic(0)
   val client = spawn(() ->
-    while !life.isReady() do sleep(millis(5))
+    while not life.isReady() do sleep(millis(5))
     val base = s"http://127.0.0.1:${port.load()}"
     val answers = s"${http.get(base + "/items").ok.get.text} ${http.get(base + "/readyz").ok.get.status}"
     life.requestStop()
@@ -80,15 +95,15 @@ lifecycleShopRuns()
       Err(e) -> Err(e))
   assertEq(client.join(), "the rows of items 200")
   assert(ended.ok.get.drained)
-  assert(!ended.ok.get.forced)
-  assert(!pool.isOpen())
+  assert(not ended.ok.get.forced)
+  assert(not pool.isOpen())
 
 @test("services start in order and stop in the reverse of it")
 lifecycleOrder()
   val log = Atomic(Vector.empty[string]())
   val life = lifecycle([recording("db", log), recording("mailer", log)], signals = [])
   val stopper = spawn(() ->
-    while !life.isReady() do sleep(millis(5))
+    while not life.isReady() do sleep(millis(5))
     life.requestStop())
   val ended = life.run(() -> router().compile().ok.get.serve("127.0.0.1", 0))
   stopper.join()
@@ -96,7 +111,9 @@ lifecycleOrder()
   assertEq(log.load(), ["start db", "start mailer", "stop mailer", "stop db"])
   assertEq(life.state().text, "stopped")
 
-@test("a service that does not start stops those started before it, newest first, and nothing listens")
+@test(
+  "a service that does not start stops those started before it, newest first, and nothing listens"
+)
 lifecycleStartFailure()
   val log = Atomic(Vector.empty[string]())
   val broken = service("broker", () -> Err("no route to broker"), () -> Ok(()))
@@ -111,7 +128,7 @@ lifecycleDraining()
   val table = compiled(routes(Pool("postgres://localhost/shop"), life))
   val port = Atomic(0)
   val client = spawn(() ->
-    while !life.isReady() do sleep(millis(5))
+    while not life.isReady() do sleep(millis(5))
     val base = s"http://127.0.0.1:${port.load()}"
     val before = http.get(base + "/readyz").ok.get.status
     life.requestStop()
@@ -138,12 +155,14 @@ restart(life: Lifecycle, table: RouteTable)
   val sharing = ListenOptions(reusePort = true, connections = ServerListen.connections)
   _ = life.serve(table, "0.0.0.0", 8080, listen = sharing)
 
-@test("the lifecycle page's restart: `serve` with `reusePort` listens, answers and drains as without it")
+@test(
+  "the lifecycle page's restart: `serve` with `reusePort` listens, answers and drains as without it"
+)
 lifecycleRestart()
   val life = lifecycle(grace = millis(10), signals = [])
   val table = compiled(router().get("/", _ -> Response.text(200, "up")))
   val stopper = spawn(() ->
-    while !life.isReady() do sleep(millis(5))
+    while not life.isReady() do sleep(millis(5))
     life.requestStop())
   val sharing = ListenOptions(reusePort = true, connections = ServerListen.connections)
   val ended = life.serve(table, "127.0.0.1", 0, listen = sharing)

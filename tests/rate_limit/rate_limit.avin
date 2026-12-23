@@ -39,15 +39,15 @@ val limited = router
 @test("the rate-limit page's example: 20 at once under `/api`, 5 logins, `/health` unlimited")
 rateLimitPage()
   val table = compiled(app)
-  for _ in 1 .. 20
+  for _ in 1..20
     assertEq(asked(table, "GET", "/api/items", []).status, 200)
   val refused = asked(table, "GET", "/api/items", [])
   assertEq(refused.status, 429)
   assert(refused.header("Retry-After").isDefined)
-  for _ in 1 .. 5
+  for _ in 1..5
     assertEq(asked(table, "POST", "/login", []).status, 200)
   assertEq(asked(table, "POST", "/login", []).status, 429)
-  for _ in 1 .. 30
+  for _ in 1..30
     assertEq(asked(table, "GET", "/health", []).status, 200)
 
 @test("the rate-limit page's proxied router gives each client behind the proxy a bucket of its own")
@@ -56,15 +56,17 @@ rateLimitProxied()
   val from = (client: string) -> table.handle(
     ServerRequest("GET", "/items", [("X-Forwarded-For", client)], remote = Some("10.0.0.2"))
   ).status
-  for _ in 1 .. 10
+  for _ in 1..10
     assertEq(from("203.0.113.1"), 200)
   assertEq(from("203.0.113.1"), 429)
   assertEq(from("203.0.113.2"), 200)
 
-@test("the rate-limit page's 429 is rendered by the router's error format, and keeps its Retry-After")
+@test(
+  "the rate-limit page's 429 is rendered by the router's error format, and keeps its Retry-After"
+)
 rateLimitErrorFormat()
   val table = compiled(limited)
-  for _ in 1 .. 10
+  for _ in 1..10
     assertEq(asked(table, "GET", "/items", []).status, 200)
   val refused = asked(table, "GET", "/items", [])
   assertEq(s"${refused.status} ${refused.text}", "429 error 429")
@@ -75,7 +77,7 @@ rateLimitErrorFormat()
 @test("the rate-limit page's 429 is plain text where no format is set")
 rateLimitPlainError()
   val table = compiled(app)
-  for _ in 1 .. 20
+  for _ in 1..20
     asked(table, "GET", "/api/items", [])
   val refused = asked(table, "GET", "/api/items", [])
   assertEq(s"${refused.status} ${refused.text.trim}", "429 Too Many Requests")

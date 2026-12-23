@@ -3,7 +3,7 @@ module tests.json_body
 // The json-body page's examples, verbatim: a body read and answered as JSON, the builder form, a
 // refused body answered before the handler, and an error side with its own status.
 import avin.net.http.{Response, ServerRequest}
-import dev.avinlang.json.{JsonDecoder, JsonEncoder}
+import dev.avinlang.json.{JsonDecoder, JsonEncoder, JsonSchema}
 import dev.turbineserver.json_body.Json
 import dev.turbineserver.problem_json.problemErrors
 import dev.turbineserver.turbine.{errorFormat, get, post, put, Reply, router, StatusError}
@@ -44,11 +44,23 @@ val ada = "{\"name\": \"Ada\", \"email\": \"ada@example.com\"}"
 @test("the json-body page's api answers as the page says, in both forms")
 jsonBodyApi()
   val table = compiled(api)
-  assertEq(sent(table, "POST", "/users", "application/json", ada), "201 {\"id\":1,\"name\":\"Ada\"}")
-  assertEq(sent(compiled(built), "POST", "/users", "application/json", ada), "201 {\"id\":1,\"name\":\"Ada\"}")
-  assertEq(sent(table, "PUT", "/users/7", "application/json", ada), "200 {\"id\":7,\"name\":\"Ada\"}")
+  assertEq(
+    sent(table, "POST", "/users", "application/json", ada),
+    "201 {\"id\":1,\"name\":\"Ada\"}",
+  )
+  assertEq(
+    sent(compiled(built), "POST", "/users", "application/json", ada),
+    "201 {\"id\":1,\"name\":\"Ada\"}",
+  )
+  assertEq(
+    sent(table, "PUT", "/users/7", "application/json", ada),
+    "200 {\"id\":7,\"name\":\"Ada\"}",
+  )
   assertEq(got(table, "/users/3"), "200 {\"id\":3,\"name\":\"someone\"}")
-  assertEq(table.handle(ServerRequest("GET", "/users/3")).header("Content-Type"), Some("application/json"))
+  assertEq(
+    table.handle(ServerRequest("GET", "/users/3")).header("Content-Type"),
+    Some("application/json"),
+  )
 
 @test("the json-body page's refusals: 415 for another type, 400 for an empty or malformed body")
 jsonBodyRefusals()
@@ -63,18 +75,27 @@ jsonBodySignups()
   val table = compiled(signups)
   assertEq(
     sent(table, "POST", "/signups", "application/json", "{\"name\": \"root\", \"email\": \"r@x\"}"),
-    "409 root is taken"
+    "409 root is taken",
   )
-  assertEq(sent(table, "POST", "/signups", "application/json", ada), "201 {\"id\":5,\"name\":\"Ada\"}")
+  assertEq(
+    sent(table, "POST", "/signups", "application/json", ada),
+    "201 {\"id\":5,\"name\":\"Ada\"}",
+  )
 
 @test("the json-body page's refusals are rendered plain by default, with the page's bodies")
 jsonBodyPlainRefusals()
   val table = compiled(api)
-  assertEq(sent(table, "POST", "/users", "text/plain", ada), "415 expected application/json, found text/plain")
-  assertEq(sent(table, "POST", "/users", "application/json", ""), "400 invalid JSON body: the body is empty")
+  assertEq(
+    sent(table, "POST", "/users", "text/plain", ada),
+    "415 expected application/json, found text/plain",
+  )
+  assertEq(
+    sent(table, "POST", "/users", "application/json", ""),
+    "400 invalid JSON body: the body is empty",
+  )
   assertEq(
     sent(table, "POST", "/users", "application/json", "{\"name\": 1, \"email\": \"x\"}"),
-    "400 invalid JSON body: expected a string, found a number at name (line 1, column 10)"
+    "400 invalid JSON body: expected a string, found a number at name (line 1, column 10)",
   )
 
 @test("the json-body page's router format renders the refusals as JSON, and leaves replies alone")
@@ -82,11 +103,16 @@ jsonBodyFormattedRefusals()
   val table = compiled(formatted)
   assertEq(
     sent(table, "POST", "/users", "text/plain", ada),
-    "415 {\"title\":\"Unsupported Media Type\",\"status\":415,\"detail\":\"expected application/json, found text/plain\"}"
+    "415 {\"title\":\"Unsupported Media Type\",\"status\":415,\"detail\":\"expected application/json, found text/plain\"}",
   )
-  assertEq(sent(table, "POST", "/users", "application/json", ada), "201 {\"id\":1,\"name\":\"Ada\"}")
+  assertEq(
+    sent(table, "POST", "/users", "application/json", ada),
+    "201 {\"id\":1,\"name\":\"Ada\"}",
+  )
   assert(
-    sent(table, "POST", "/users", "application/json", "").startsWith("400 {\"title\":\"Bad Request\",\"status\":400,")
+    sent(table, "POST", "/users", "application/json", "").startsWith(
+      "400 {\"title\":\"Bad Request\",\"status\":400,"
+    )
   )
 
 data Signup(name: string, email: string) derives JsonEncoder
@@ -100,6 +126,19 @@ val created = jsonOf[Created](response)
 @test("the json-body page's testing example sends a value and reads the reply as a type")
 jsonBodyTesting()
   assertEq(created.ok.get, Created(1, "Ada"))
+
+val create = api.endpoints().find(e -> e.method == "POST").get.signature.get
+val reads = create.body.get.contents(0).value[JsonSchema]().get
+val writes = create.answers(0).content.get.value[JsonSchema]().get
+
+@test("the json-body page's description carries the type and a schema, both ways")
+jsonBodyDescribed()
+  assertEq(create.body.get.contents(0).contentType, "application/json")
+  assertEq(create.answers(0).status, None)
+  assert(reads.toJson().contains("NewUser"))
+  assert(reads.toJson().contains("email"))
+  assert(writes.toJson().contains("User"))
+  assert(writes.toJson().contains("name"))
 
 @test("jsonOf refuses a reply that is not JSON, and one that is not the type")
 jsonBodyTestingRefusals()

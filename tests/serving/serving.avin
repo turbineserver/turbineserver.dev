@@ -51,7 +51,10 @@ servingErrorPage()
   val missing = table.handle(ServerRequest("GET", "/nowhere"))
   assertEq(s"${missing.status} ${missing.text}", "404 {\"status\": 404}")
   val wrong = table.handle(ServerRequest("POST", "/"))
-  assertEq(s"${wrong.status} ${wrong.text} ${wrong.header("Allow")}", "405 {\"status\": 405} Some(GET, HEAD)")
+  assertEq(
+    s"${wrong.status} ${wrong.text} ${wrong.header("Allow")}",
+    "405 {\"status\": 405} Some(GET, HEAD)",
+  )
 
 @test("the serving page's table says how it would answer, and what it holds")
 servingDispatch()
@@ -85,7 +88,9 @@ servingHandleDirect()
   defer whole.shutdown()
   val live = http.serve("127.0.0.1", 0, table.handle, streamsBody = table.streamsBody).ok.get
   defer live.shutdown()
-  val put1 = http.send(Request("PUT", s"http://127.0.0.1:${whole.port()}/up", [], "abc".utf8)).ok.get
+  val put1 = http.send(
+    Request("PUT", s"http://127.0.0.1:${whole.port()}/up", [], "abc".utf8)
+  ).ok.get
   assertEq(put1.text, "3 3")
   val put2 = http.send(Request("PUT", s"http://127.0.0.1:${live.port()}/up", [], "abc".utf8)).ok.get
   assertEq(put2.text, "0 3")
@@ -101,7 +106,9 @@ servingEveryProblem()
     Err(problems) -> problems.length
   assertEq(count, 4)
 
-@test("the serving page's errors= table.errorPage renders the engine's own answers in the root's format")
+@test(
+  "the serving page's errors= table.errorPage renders the engine's own answers in the root's format"
+)
 servingDirectErrorPage()
   val table = compiled(api)
   val server = http.serve("127.0.0.1", 0, table.handle, errors = table.errorPage).ok.get

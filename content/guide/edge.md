@@ -12,13 +12,13 @@ The program depends on turbine and these add-ons, and on Avin's `config` package
 
 ```hocon
 dependencies {
-  turbine { git = "github.com/turbineserver/turbine", version = "0.0.18" }
-  acme { git = "github.com/turbineserver/acme", version = "0.0.2" }
-  static { git = "github.com/turbineserver/static", version = "0.0.3" }
-  compress { git = "github.com/turbineserver/compress", version = "0.0.3" }
-  proxy { git = "github.com/turbineserver/proxy", version = "0.0.4" }
-  health { git = "github.com/turbineserver/health", version = "0.0.4" }
-  access-log { git = "github.com/turbineserver/access-log", version = "0.0.3" }
+  turbine { git = "github.com/turbineserver/turbine", version = "0.0.19" }
+  acme { git = "github.com/turbineserver/acme", version = "0.0.3" }
+  static { git = "github.com/turbineserver/static", version = "0.0.4" }
+  compress { git = "github.com/turbineserver/compress", version = "0.0.4" }
+  proxy { git = "github.com/turbineserver/proxy", version = "0.0.5" }
+  health { git = "github.com/turbineserver/health", version = "0.0.5" }
+  access-log { git = "github.com/turbineserver/access-log", version = "0.0.4" }
   rate-limit { git = "github.com/turbineserver/rate-limit", version = "0.0.3" }
   config { git = "github.com/avin-lang/config", version = "0.0.1" }
 }
@@ -50,7 +50,7 @@ data Settings(
     staging: bool = false,
     address: string = "0.0.0.0",
     httpPort: int = 80,
-    httpsPort: int = 443
+    httpsPort: int = 443,
 ) derives FromConfig
 
 // The site: `www.` sent to the bare name, the health routes, the API forwarded to the upstreams and
@@ -58,7 +58,10 @@ data Settings(
 routes(settings: Settings, api: ReverseProxy, ops: Health) -> Router = router
   use(accessLog())
   host(s"www.${settings.name}")
-    get("/*rest", r -> Response.empty(308).withHeader("Location", s"https://${settings.name}${r.target}"))
+    get(
+      "/*rest",
+      r -> Response.empty(308).withHeader("Location", s"https://${settings.name}${r.target}"),
+    )
   mount("/", ops.routes())
   scope("/api")
     use(rateLimit(20, seconds(1), burst = 40))
@@ -74,12 +77,12 @@ class Site(settings: Settings)
     settings.contact,
     DirectoryStorage(settings.storage),
     agreesToTerms = true,
-    authority = if settings.staging then LetsEncryptStaging else LetsEncrypt
+    authority = if settings.staging then LetsEncryptStaging else LetsEncrypt,
   )
   val api = ReverseProxy(
     settings.upstreams,
     stripPrefix = "/api",
-    healthCheck = Some(HealthCheck("/health", seconds(5)))
+    healthCheck = Some(HealthCheck("/health", seconds(5))),
   )
   val redirects = certificates.redirects(settings.address, settings.httpPort, settings.httpsPort)
   val life = lifecycle([redirects, certificates, api], grace = seconds(5), deadline = seconds(30))
@@ -88,7 +91,10 @@ class Site(settings: Settings)
 
 // A check that passes while every name has a valid certificate.
 held(certificates: AutoCertificates) -> Check =
-  check("certificates", () -> if certificates.allValid() then Ok(()) else Err("a name has no valid certificate"))
+  check(
+    "certificates",
+    () -> if certificates.allValid() then Ok(()) else Err("a name has no valid certificate"),
+  )
 
 main()
   config.load[Settings]("app.hocon", env = "APP") match
@@ -97,7 +103,9 @@ main()
       exit(1)
     Ok(settings) ->
       val site = Site(settings)
-      site.life.run(() -> site.certificates.serve(site.table, settings.address, settings.httpsPort)) match
+      site.life.run(
+        () -> site.certificates.serve(site.table, settings.address, settings.httpsPort)
+      ) match
         Ok(_) -> ()
         Err(e) ->
           eprintln(e.message)

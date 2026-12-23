@@ -40,12 +40,21 @@ patternsOrder()
     get("/files/*path", anyFile)
   val a = compiled(files)
   val b = compiled(reversed)
-  for target in ["/files/readme", "/files/notes", "/files/notes/raw", "/files/notes/raw/1", "/files"]
+  for target in [
+    "/files/readme",
+    "/files/notes",
+    "/files/notes/raw",
+    "/files/notes/raw/1",
+    "/files",
+  ]
     assertEq(got(b, target), got(a, target))
 
 @test("the patterns page's conflict is refused with the message it shows")
 patternsConflict()
-  assertEq(problemsOf(clashing), "the routes GET `/users/:id` and GET `/users/:name` match the same paths")
+  assertEq(
+    problemsOf(clashing),
+    "the routes GET `/users/:id` and GET `/users/:name` match the same paths",
+  )
 
 @test("the patterns page's methods table: HEAD by GET, 405 with Allow, 404")
 patternsMethods()
@@ -61,7 +70,7 @@ patternsSegments()
   val table = compiled(
     router().get("/café", _ -> Response.text(200, "coffee")).get("/one/:part", r -> Response.text(200, r.param("part"))).get(
       "/users",
-      _ -> Response.text(200, "users")
+      _ -> Response.text(200, "users"),
     )
   )
   assertEq(got(table, "/caf%C3%A9"), "200 coffee")

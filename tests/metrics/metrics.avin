@@ -32,5 +32,7 @@ metricsPage()
   assertEq(got(table, "/api/users/8"), "200 user 8")
   assertEq(table.handle(ServerRequest("GET", "/api/nothing")).status, 404)
   val lines = table.handle(ServerRequest("GET", "/metrics")).text.split("\n")
-  assert(lines.contains("http_requests_total{method=\"GET\",route=\"/api/users/:id\",status=\"2xx\"} 2"))
+  assert(
+    lines.contains("http_requests_total{method=\"GET\",route=\"/api/users/:id\",status=\"2xx\"} 2")
+  )
   assert(lines.contains("http_requests_total{method=\"GET\",route=\"unmatched\",status=\"4xx\"} 1"))

@@ -44,11 +44,14 @@ repliesShelf()
 
 @test("the replies page's bad value is a 400 naming it")
 repliesBadValue()
-  assertEq(got(compiled(shelf), "/books/abc"), "400 the route parameter `id` is `abc`, which is not a long")
+  assertEq(
+    got(compiled(shelf), "/books/abc"),
+    "400 the route parameter `id` is `abc`, which is not a long",
+  )
 
 @test("the replies page's misfits are both reported, with the messages it shows")
 repliesMisfits()
   assertEq(
     problemsOf(misfits),
-    "the route GET `/users/:id/posts/:post` does not fit its handler: its pattern binds 2 parameters and its handler takes 3 from the path; the route GET `/users/:id` does not fit its handler: its handler does not read the parameter `id`"
+    "the route GET `/users/:id/posts/:post` does not fit its handler: its pattern binds 2 parameters and its handler takes 3 from the path; the route GET `/users/:id` does not fit its handler: its handler does not read the parameter `id`",
   )

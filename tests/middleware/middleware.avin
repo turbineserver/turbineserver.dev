@@ -60,7 +60,12 @@ middlewareScopes()
 @test("the middleware page's builder form answers as its block does")
 middlewareBuilder()
   middlewareClaims(
-    compiled(router().use(traced).mount("/admin", router().use(requireAdmin).get("/stats", stats)).get("/", home))
+    compiled(
+      router().use(traced).mount(
+        "/admin",
+        router().use(requireAdmin).get("/stats", stats),
+      ).get("/", home)
+    )
   )
 
 @test("the middleware page's order: the first outermost, a parent's outside its child's")

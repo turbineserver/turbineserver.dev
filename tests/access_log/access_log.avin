@@ -29,7 +29,10 @@ accessLogPage()
   val saved = asked(table, "PUT", "/api/items/7", [])
   assertEq(saved.text, "saved 7")
   assert(saved.header("X-Request-Id").isDefined)
-  assertEq(asked(table, "PUT", "/api/items/7", [("X-Request-Id", "abc-123")]).header("X-Request-Id"), Some("abc-123"))
+  assertEq(
+    asked(table, "PUT", "/api/items/7", [("X-Request-Id", "abc-123")]).header("X-Request-Id"),
+    Some("abc-123"),
+  )
   assertEq(asked(table, "GET", "/api/itemz", []).status, 404)
   assert(asked(table, "GET", "/api/itemz", []).header("X-Request-Id").isDefined)
   assertEq(asked(table, "GET", "/health", []).header("X-Request-Id"), None)

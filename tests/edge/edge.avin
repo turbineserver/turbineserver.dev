@@ -35,7 +35,7 @@ data Settings(
     staging: bool = false,
     address: string = "0.0.0.0",
     httpPort: int = 80,
-    httpsPort: int = 443
+    httpsPort: int = 443,
 ) derives FromConfig
 
 // The site: `www.` sent to the bare name, the health routes, the API forwarded to the upstreams and
@@ -43,7 +43,10 @@ data Settings(
 routes(settings: Settings, api: ReverseProxy, ops: Health) -> Router = router
   use(accessLog())
   host(s"www.${settings.name}")
-    get("/*rest", r -> Response.empty(308).withHeader("Location", s"https://${settings.name}${r.target}"))
+    get(
+      "/*rest",
+      r -> Response.empty(308).withHeader("Location", s"https://${settings.name}${r.target}"),
+    )
   mount("/", ops.routes())
   scope("/api")
     use(rateLimit(20, seconds(1), burst = 40))
@@ -59,12 +62,12 @@ class Site(settings: Settings)
     settings.contact,
     DirectoryStorage(settings.storage),
     agreesToTerms = true,
-    authority = if settings.staging then LetsEncryptStaging else LetsEncrypt
+    authority = if settings.staging then LetsEncryptStaging else LetsEncrypt,
   )
   val api = ReverseProxy(
     settings.upstreams,
     stripPrefix = "/api",
-    healthCheck = Some(HealthCheck("/health", seconds(5)))
+    healthCheck = Some(HealthCheck("/health", seconds(5))),
   )
   val redirects = certificates.redirects(settings.address, settings.httpPort, settings.httpsPort)
   val life = lifecycle([redirects, certificates, api], grace = seconds(5), deadline = seconds(30))
@@ -73,7 +76,10 @@ class Site(settings: Settings)
 
 // A check that passes while every name has a valid certificate.
 held(certificates: AutoCertificates) -> Check =
-  check("certificates", () -> if certificates.allValid() then Ok(()) else Err("a name has no valid certificate"))
+  check(
+    "certificates",
+    () -> if certificates.allValid() then Ok(()) else Err("a name has no valid certificate"),
+  )
 
 main()
   config.load[Settings]("app.hocon", env = "APP") match
@@ -82,7 +88,9 @@ main()
       exit(1)
     Ok(settings) ->
       val site = Site(settings)
-      site.life.run(() -> site.certificates.serve(site.table, settings.address, settings.httpsPort)) match
+      site.life.run(
+        () -> site.certificates.serve(site.table, settings.address, settings.httpsPort)
+      ) match
         Ok(_) -> ()
         Err(e) ->
           eprintln(e.message)
@@ -108,14 +116,9 @@ private settingsFor(dir: string, up: TcpServer) -> Settings = config.parse[Setti
   file(),
   "app.hocon",
   "APP",
-  {
-    "APP_STORAGE": dir + "/certificates",
-    "APP_ROOT": dir + "/public",
-    "APP_UPSTREAMS": s"http://127.0.0.1:${up.port()}",
-    "APP_ADDRESS": "127.0.0.1",
-    "APP_HTTP_PORT": "0",
-    "APP_HTTPS_PORT": "8443"
-  }
+  {"APP_STORAGE": dir
+    + "/certificates", "APP_ROOT": dir
+    + "/public", "APP_UPSTREAMS": s"http://127.0.0.1:${up.port()}", "APP_ADDRESS": "127.0.0.1", "APP_HTTP_PORT": "0", "APP_HTTPS_PORT": "8443"},
 ).ok.get
 
 // The status and the header `name` of the answer to `GET url` sent with `headers`, redirects not followed.
@@ -128,14 +131,16 @@ private textOf(url: string, headers: Vector[(string, string)] = []) -> string
   val response = Client(maxRedirects = 0).get(url, headers).ok.get
   s"${response.status} ${response.text.trim}"
 
-@test("the page's settings file reads, with staging off and the servers on every address unless set")
+@test(
+  "the page's settings file reads, with staging off and the servers on every address unless set"
+)
 settingsFile()
   val settings = config.parse[Settings](file(), "app.hocon", "APP").ok.get
   assertEq(settings.name, "example.com")
   assertEq(settings.upstreams, ["http://10.0.0.5:8080", "http://10.0.0.6:8080"])
   assertEq(
     s"${settings.staging} ${settings.address} ${settings.httpPort} ${settings.httpsPort}",
-    "false 0.0.0.0 80 443"
+    "false 0.0.0.0 80 443",
   )
   assertEq(settings.storage, "/var/lib/site/certificates")
   val staging = config.parse[Settings](file(), "app.hocon", "APP", {"APP_STAGING": "true"}).ok.get
@@ -147,7 +152,7 @@ settingsFile()
 certificateNames()
   val site = Site(config.parse[Settings](file(), "app.hocon", "APP").ok.get)
   assertEq(site.certificates.hosts, ["example.com", "www.example.com"])
-  assert(!site.certificates.allValid())
+  assert(not site.certificates.allValid())
 
 @test(
   "the program's lifecycle serves the site over loopback: files compressed, the API and a WebSocket forwarded and limited, `www.` and port 80 redirected, `/healthz` following the certificates, and a drain at the end"
@@ -155,7 +160,13 @@ certificateNames()
 programOverLoopback()
   val dir = fs.createTempDir("edge-page").ok.get
   defer _ = fs.removeDirAll(dir)
-  assert(fs.writeText(dir + "/public/index.html", "<p>" + "welcome ".repeat(200) + "</p>\n", createParents = true).isOk)
+  assert(
+    fs.writeText(
+      dir + "/public/index.html",
+      "<p>" + "welcome ".repeat(200) + "</p>\n",
+      createParents = true,
+    ).isOk
+  )
   val up = upstream()
   defer up.shutdown()
   val site = Site(settingsFor(dir, up))
@@ -168,7 +179,7 @@ programOverLoopback()
     val bare = [("Host", "example.com")]
     val plain = redirects.get().port()
     val ws = WebSocket.connect(s"ws://127.0.0.1:${port.load()}/api/ws").ok.get
-    val echoed = ws.send("hello").isOk && ws.receive().ok == Some(Text("hello"))
+    val echoed = ws.send("hello").isOk and ws.receive().ok == Some(Text("hello"))
     _ = ws.close()
     val seen = [
       headerOf(base + "/", bare :+ ("Accept-Encoding", "gzip"), "Content-Encoding"),
@@ -178,9 +189,11 @@ programOverLoopback()
       textOf(base + "/healthz?verbose", bare),
       textOf(base + "/livez", bare),
       headerOf(s"http://127.0.0.1:$plain/a/b?x=1", [("Host", "www.example.com")], "Location"),
-      textOf(s"http://127.0.0.1:$plain/", [("Host", "other.example.org")])
+      textOf(s"http://127.0.0.1:$plain/", [("Host", "other.example.org")]),
     ]
-    val limited = (0 ..< 100).map(_ -> Client().get(base + "/api/x", bare).ok.get.status).filter(s -> s == 429).length
+    val limited = (0..<100).map(
+      _ -> Client().get(base + "/api/x", bare).ok.get.status
+    ).filter(s -> s == 429).length
     val after = textOf(base + "/livez", bare)
     life.requestStop()
     seen :+ s"limited ${limited > 0}" :+ after)
@@ -200,8 +213,8 @@ programOverLoopback()
       "308 https://www.example.com:8443/a/b?x=1",
       "421 Misdirected Request",
       "limited true",
-      "200 ok"
-    ]
+      "200 ok",
+    ],
   )
   assert(ended.drained)
   assert(ended.stopFailures.isEmpty)

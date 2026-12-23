@@ -23,7 +23,12 @@ val people = router
   get(
     "/people/:id",
     (id: long) -> s"person $id",
-    about = About("One person", tags = ["people"], name = "findPerson", parameters = {"id": "Their number"})
+    about = About(
+      "One person",
+      tags = ["people"],
+      name = "findPerson",
+      parameters = {"id": "Their number"},
+    ),
   )
 ```
 
@@ -101,7 +106,10 @@ type is `Columns`:
 
 ```avin
 import avin.net.http.{Response, ServerRequest}
-import dev.turbineserver.turbine.{Answer, Content, FromBody, Input, post, Reply, Source, StatusError}
+
+import dev.turbineserver.turbine.{
+  Answer, Content, FromBody, Input, post, Reply, Source, StatusError
+}
 
 data Columns(names: Vector[string])
 
@@ -111,13 +119,20 @@ val scoreContent = Content("text/csv").withValue(Columns(["player", "points"]))
 
 impl Input for Score
   static source() -> Source = FromBody
-  static read(r: ServerRequest, param: string) -> Result[Score, StatusError] = r.text.split(",") match
-    [player, points] if points.toIntOption().isDefined -> Ok(Score(player, points.toIntOption().get))
+  static read(
+      r: ServerRequest,
+      param: string,
+  ) -> Result[Score, StatusError] = r.text.split(",") match
+    [player, points] if points.toIntOption().isDefined -> Ok(
+      Score(player, points.toIntOption().get)
+    )
     _ -> Err(StatusError(400, "expected a player and a whole number of points"))
   static contents() -> Vector[Content] = [scoreContent]
 
 impl Reply for Score
-  toReply() -> Result[Response, StatusError] = Ok(Response.bytes(200, s"$player,$points".utf8, "text/csv"))
+  toReply() -> Result[Response, StatusError] = Ok(
+    Response.bytes(200, s"$player,$points".utf8, "text/csv")
+  )
   static answers() -> Vector[Answer] = [Answer(Some(200), Some(scoreContent))]
 
 val scores = router
@@ -130,6 +145,9 @@ val answerColumns = signature.answers(0).content.get.value[Columns]()
 
 Both are `Some(Columns(["player", "points"]))`. `value` finds a value by the exact type it was given
 as, and is `None` where the content carries none of that type.
+
+The [json-body](/addons/json-body/#describing-routes) add-on's `Json[T]` is such a type: its bodies and
+replies each carry a JSON Schema of `T`.
 
 An input read from the path says the type its text is read as with `valueType`, and one that reads
 parameters by name lists them with `parameters`. All of these members have defaults: a type that gives

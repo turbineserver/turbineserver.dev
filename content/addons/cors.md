@@ -11,7 +11,7 @@ itself. A path needs no `OPTIONS` route for its preflight to be answered.
 
 ```hocon
 dependencies {
-  cors { git = "github.com/turbineserver/cors", version = "0.0.3" }
+  cors { git = "github.com/turbineserver/cors", version = "0.0.4" }
 }
 ```
 

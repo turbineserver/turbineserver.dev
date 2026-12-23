@@ -9,7 +9,8 @@ import avin.net.tls.TlsServer
 import avin.process.exit
 
 import dev.turbineserver.acme.{
-  AutoCertificates, CertificateEvent, DirectoryStorage, Http01, LetsEncryptStaging, TlsAlpn01, logEvent
+  AutoCertificates, CertificateEvent, DirectoryStorage, Http01, LetsEncryptStaging, TlsAlpn01,
+  logEvent
 }
 
 import dev.turbineserver.health.{check, health}
@@ -20,7 +21,7 @@ pageMain()
     ["example.com", "www.example.com"],
     "admin@example.com",
     DirectoryStorage("/var/lib/shop/certificates"),
-    agreesToTerms = true
+    agreesToTerms = true,
   )
   val site = router
     get("/", () -> "Hello over https")
@@ -50,14 +51,17 @@ healthMain()
     ["example.com"],
     "admin@example.com",
     DirectoryStorage("/var/lib/shop/certificates"),
-    agreesToTerms = true
+    agreesToTerms = true,
   )
   val life = lifecycle([certificates.redirects(), certificates])
   val ops = health(
     life,
     [
-      check("certificates", () -> if certificates.allValid() then Ok(()) else Err("a name has no valid certificate"))
-    ]
+      check(
+        "certificates",
+        () -> if certificates.allValid() then Ok(()) else Err("a name has no valid certificate"),
+      ),
+    ],
   )
   val site = router
     get("/", () -> "Hello over https")
@@ -74,16 +78,16 @@ held(names: Vector[string]) -> AutoCertificates = AutoCertificates(
   names,
   "",
   DirectoryStorage("/nonexistent/acme-page-test"),
-  agreesToTerms = true
+  agreesToTerms = true,
 )
 
 @test("a name with no certificate yet is not valid, and its status holds no dates or failure")
 nothingHeldYet()
   val certificates = held(["Example.COM", "www.example.com"])
-  assert(!certificates.allValid())
+  assert(not certificates.allValid())
   val all = certificates.status()
   assertEq(all.map(s -> s.name), ["example.com", "www.example.com"])
-  assert(all.forall(s -> s.notAfter.isEmpty && s.renewAt.isEmpty && s.failure.isEmpty))
+  assert(all.forall(s -> s.notAfter.isEmpty and s.renewAt.isEmpty and s.failure.isEmpty))
 
 @test("a name given twice is held once")
 namesOnce()
@@ -106,7 +110,10 @@ answeringPaths()
   defer server.shutdown()
   val base = s"http://127.0.0.1:${server.port()}"
   assertEq(http.get(base + "/x", [("Host", "example.com")]).ok.get.text, "next")
-  assertEq(http.get(base + "/.well-known/acme-challenge/token", [("Host", "example.com")]).ok.get.status, 404)
+  assertEq(
+    http.get(base + "/.well-known/acme-challenge/token", [("Host", "example.com")]).ok.get.status,
+    404,
+  )
 
 @test("the page's trial value compiles")
 trialCompiles() = assert(true)

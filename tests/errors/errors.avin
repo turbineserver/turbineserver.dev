@@ -12,7 +12,7 @@ import tests.{asked, compiled, got}
 
 half(r: ServerRequest) -> Result[string, StatusError]
   val n = r.queryAs[int]("n")?
-  if n % 2 != 0 then return Err(StatusError(422, s"$n is odd"))
+  if n rem 2 != 0 then return Err(StatusError(422, s"$n is odd"))
   Ok(s"${n / 2}")
 
 val halves = router
@@ -25,7 +25,10 @@ val oneLine: ErrorFormat = (e, _) -> Response.text(e.status, s"error ${e.status}
 
 val requireKey: Middleware = h -> r ->
   if r.header("X-Key").isDefined then h(r)
-  else errorResponse(r, StatusError(401, "an API key is required").withHeader("WWW-Authenticate", "Key"))
+  else errorResponse(
+    r,
+    StatusError(401, "an API key is required").withHeader("WWW-Authenticate", "Key"),
+  )
 
 val api = router
   errorFormat(oneLine)
@@ -36,7 +39,10 @@ val site = router
   get("/", () -> "home")
   mount("/api", api)
 
-val built = router().errorFormat(oneLine).use(requireKey).get("/users/:id", (id: long) -> userName(id))
+val built = router().errorFormat(oneLine).use(requireKey).get(
+  "/users/:id",
+  (id: long) -> userName(id),
+)
 
 val key = [("X-Key", "k")]
 
@@ -48,7 +54,10 @@ val withFields: ErrorFormat = (e, _) -> e.value[Invalid]() match
 
 val signup = router
   errorFormat(withFields)
-  get("/signup", () -> StatusError(422, "some fields are not valid").withValue(Invalid(["name", "age"])))
+  get(
+    "/signup",
+    () -> StatusError(422, "some fields are not valid").withValue(Invalid(["name", "age"])),
+  )
 
 @test("the errors page's format reads the fields an error carries")
 errorsValues()
@@ -70,7 +79,7 @@ errorsSite()
   assertEq(ask("/api/users/7").status, 404)
   assertEq(
     s"${ask("/api/users/x").status} ${ask("/api/users/x").text}",
-    "400 error 400: the route parameter `id` is `x`, which is not a long"
+    "400 error 400: the route parameter `id` is `x`, which is not a long",
   )
   assertEq(s"${ask("/api/nothing").status} ${ask("/api/nothing").text}", "404 error 404: ")
   assertEq(ask("/api/users/1").text, "ada")
@@ -95,7 +104,10 @@ errorsAllow()
   val wrong = asked(table, "POST", "/api/users/1", key)
   assertEq(
     s"${wrong.status} ${wrong.text.startsWith("error 405")} ${wrong.header("Allow")}",
-    "405 true Some(GET, HEAD)"
+    "405 true Some(GET, HEAD)",
   )
   val plain = asked(table, "POST", "/", [])
-  assertEq(s"${plain.status} ${plain.text.trim} ${plain.header("Allow")}", "405 Method Not Allowed Some(GET, HEAD)")
+  assertEq(
+    s"${plain.status} ${plain.text.trim} ${plain.header("Allow")}",
+    "405 Method Not Allowed Some(GET, HEAD)",
+  )

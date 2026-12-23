@@ -34,12 +34,20 @@ class Pool(val url: string): Service
     open.store(false)
     Ok(())
 
-  query(sql: string) -> string = if open.load() then s"the rows of $sql" else fail("the pool is closed")
+  query(sql: string) -> string = if open.load() then s"the rows of $sql" else fail(
+    "the pool is closed"
+  )
 
 // The routes, given the pool they read and the lifecycle whose state they answer.
 routes(pool: Pool, life: Lifecycle) -> Router = router
   get("/items", () -> pool.query("items"))
-  get("/readyz", () -> if life.isReady() then Response.text(200, "ok") else Response.text(503, s"${life.state()}"))
+  get(
+    "/readyz",
+    () -> if life.isReady() then Response.text(200, "ok") else Response.text(
+      503,
+      s"${life.state()}",
+    ),
+  )
 
 main()
   val pool = Pool("postgres://localhost/shop")
@@ -47,7 +55,7 @@ main()
   val life = lifecycle([pool, mailer], grace = seconds(5), deadline = seconds(30))
   val table = routes(pool, life).compile().ok.get
   life.serve(table, "0.0.0.0", 8080) match
-    Ok(ended) -> if !ended.drained then eprintln("requests were still running at the deadline")
+    Ok(ended) -> if not ended.drained then eprintln("requests were still running at the deadline")
     Err(e) -> eprintln(e.message)
 ```
 
@@ -118,7 +126,9 @@ import dev.turbineserver.turbine.{get, lifecycle, resource, Resource, router, Ro
 class ShopPool(val url: string): Sendable
   private val closed = Atomic(false)
 
-  query(sql: string) -> string = if closed.load() then fail("the pool is closed") else s"the rows of $sql"
+  query(sql: string) -> string = if closed.load() then fail(
+    "the pool is closed"
+  ) else s"the rows of $sql"
 
   close() = closed.store(true)
 

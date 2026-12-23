@@ -26,7 +26,10 @@ main()
 @test("the static page's example: routes listed, `/health` its own, other methods 405")
 staticPage()
   val table = compiled(app)
-  assertEq(table.endpoints.map(e -> s"${e.method} ${e.pattern}"), ["GET /health", "GET /assets/*file", "GET /*page"])
+  assertEq(
+    table.endpoints.map(e -> s"${e.method} ${e.pattern}"),
+    ["GET /health", "GET /assets/*file", "GET /*page"],
+  )
   assertEq(got(table, "/health"), "200 ok")
   val wrong = table.handle(ServerRequest("POST", "/assets/app.css"))
   assertEq(s"${wrong.status} ${wrong.header("Allow")}", "405 Some(GET, HEAD)")
@@ -36,7 +39,10 @@ staticPage()
 staticErrorFormat()
   val table = compiled(formatted)
   val wrong = table.handle(ServerRequest("POST", "/assets/app.css"))
-  assertEq(s"${wrong.status} ${wrong.text} ${wrong.header("Allow")}", "405 error 405 Some(GET, HEAD)")
+  assertEq(
+    s"${wrong.status} ${wrong.text} ${wrong.header("Allow")}",
+    "405 error 405 Some(GET, HEAD)",
+  )
   assertEq(got(table, "/assets/../secret"), "400 error 400")
   assertEq(got(table, "/nowhere"), "404 error 404")
 

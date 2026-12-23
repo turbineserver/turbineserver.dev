@@ -11,7 +11,7 @@ detail attaches a `Problem` to its error.
 
 ```hocon
 dependencies {
-  problem-json { git = "github.com/turbineserver/problem-json", version = "0.0.1" }
+  problem-json { git = "github.com/turbineserver/problem-json", version = "0.0.2" }
 }
 ```
 
@@ -53,11 +53,17 @@ kind. `error(status, detail)` makes the `StatusError` carrying it:
 import dev.turbineserver.problem_json.Problem
 import dev.turbineserver.turbine.post
 
-val outOfCredit = Problem("https://example.com/probs/out-of-credit", "You do not have enough credit.")
+val outOfCredit = Problem(
+  "https://example.com/probs/out-of-credit",
+  "You do not have enough credit.",
+)
 
 val shop = router
   errorFormat(problemErrors)
-  post("/purchases", () -> outOfCredit.with("balance", 30).error(403, "Your balance is 30, but that costs 50."))
+  post(
+    "/purchases",
+    () -> outOfCredit.with("balance", 30).error(403, "Your balance is 30, but that costs 50."),
+  )
 ```
 
 `POST /purchases` is answered `403` with

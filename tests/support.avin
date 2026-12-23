@@ -10,7 +10,12 @@ compiled(r: Router) -> RouteTable = r.compile() match
   Err(problems) -> fail(s"the router does not compile: ${problems.mkString("; ")}")
 
 // The response `table` answers a request of `method` for `target` carrying `headers` with.
-asked(table: RouteTable, method: string, target: string, headers: Vector[(string, string)]) -> Response =
+asked(
+    table: RouteTable,
+    method: string,
+    target: string,
+    headers: Vector[(string, string)],
+) -> Response =
   table.handle(ServerRequest(method, target, headers))
 
 // The status and trimmed body `table` answers a request of `method` for `target` with.
@@ -24,7 +29,9 @@ got(table: RouteTable, target: string) -> string = got(table, "GET", target)
 // The status and trimmed body `table` answers a request of `method` for `target` carrying `body` of
 // `contentType` with.
 sent(table: RouteTable, method: string, target: string, contentType: string, body: string) -> string
-  val response = table.handle(ServerRequest(method, target, [("Content-Type", contentType)], body.utf8))
+  val response = table.handle(
+    ServerRequest(method, target, [("Content-Type", contentType)], body.utf8)
+  )
   s"${response.status} ${response.text.trim}"
 
 // The messages of the problems `r` does not compile for, joined by `; `, or `compiles`.

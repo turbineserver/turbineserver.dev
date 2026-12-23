@@ -23,7 +23,7 @@ import dev.turbineserver.turbine.{get, router, StatusError}
 // The `n` query parameter halved; a missing or malformed one is a `400` by `?`.
 half(r: ServerRequest) -> Result[string, StatusError]
   val n = r.queryAs[int]("n")?
-  if n % 2 != 0 then return Err(StatusError(422, s"$n is odd"))
+  if n rem 2 != 0 then return Err(StatusError(422, s"$n is odd"))
   Ok(s"${n / 2}")
 
 val halves = router
@@ -42,7 +42,10 @@ it in the format in scope for the request:
 
 ```avin
 import avin.net.http.Response
-import dev.turbineserver.turbine.{ErrorFormat, errorFormat, errorResponse, get, Middleware, mount, router, use}
+
+import dev.turbineserver.turbine.{
+  ErrorFormat, errorFormat, errorResponse, get, Middleware, mount, router, use
+}
 
 // The name of user `id`, or a `404` saying which user there is none of.
 userName(id: long) -> Result[string, StatusError] =
@@ -54,7 +57,10 @@ val oneLine: ErrorFormat = (e, _) -> Response.text(e.status, s"error ${e.status}
 // A `401` with a challenge, in whatever format the request's router renders errors in.
 val requireKey: Middleware = h -> r ->
   if r.header("X-Key").isDefined then h(r)
-  else errorResponse(r, StatusError(401, "an API key is required").withHeader("WWW-Authenticate", "Key"))
+  else errorResponse(
+    r,
+    StatusError(401, "an API key is required").withHeader("WWW-Authenticate", "Key"),
+  )
 
 val api = router
   errorFormat(oneLine)
@@ -97,7 +103,10 @@ val withFields: ErrorFormat = (e, _) -> e.value[Invalid]() match
 
 val signup = router
   errorFormat(withFields)
-  get("/signup", () -> StatusError(422, "some fields are not valid").withValue(Invalid(["name", "age"])))
+  get(
+    "/signup",
+    () -> StatusError(422, "some fields are not valid").withValue(Invalid(["name", "age"])),
+  )
 ```
 
 `GET /signup` answers `422` with `some fields are not valid: name, age`.

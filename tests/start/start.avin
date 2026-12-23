@@ -33,8 +33,14 @@ startCurls()
   assertEq(http.get(base + "/greet/ada").ok.get.text, "hello, ada")
   assertEq(http.get(base + "/add/2/40").ok.get.text, "42")
   val bad = http.get(base + "/add/2/forty").ok.get
-  assertEq(s"${bad.status} ${bad.text.trim}", "400 the route parameter `b` is `forty`, which is not an int")
-  assertEq(http.send(Request("POST", base + "/echo", [], "round trip".utf8)).ok.get.text, "round trip")
+  assertEq(
+    s"${bad.status} ${bad.text.trim}",
+    "400 the route parameter `b` is `forty`, which is not an int",
+  )
+  assertEq(
+    http.send(Request("POST", base + "/echo", [], "round trip".utf8)).ok.get.text,
+    "round trip",
+  )
   val wrong = http.send(Request("DELETE", base + "/")).ok.get
   assertEq(s"${wrong.status} ${wrong.header("Allow")}", "405 Some(GET, HEAD)")
   assertEq(got(compiled(app), "/nowhere"), "404 Not Found")

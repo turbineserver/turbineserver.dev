@@ -11,7 +11,7 @@ one failing its check until it passes again.
 
 ```hocon
 dependencies {
-  proxy { git = "github.com/turbineserver/proxy", version = "0.0.4" }
+  proxy { git = "github.com/turbineserver/proxy", version = "0.0.5" }
 }
 ```
 
@@ -34,7 +34,7 @@ import dev.turbineserver.turbine.{get, lifecycle, mount, router}
 val api = ReverseProxy(
   ["http://10.0.0.5:8080", "http://10.0.0.6:8080"],
   stripPrefix = "/api",
-  healthCheck = Some(HealthCheck("/health", seconds(5)))
+  healthCheck = Some(HealthCheck("/health", seconds(5))),
 )
 
 val app = router

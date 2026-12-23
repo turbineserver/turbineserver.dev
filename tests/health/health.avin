@@ -45,5 +45,5 @@ healthPage()
   assertEq(observed.join(), "200 ok, 503 failed, 200 ok")
   assertEq(
     compiled(router().mount("/health", ops.routes())).endpoints.map(e -> e.pattern),
-    ["/health/livez", "/health/readyz"]
+    ["/health/livez", "/health/readyz"],
   )

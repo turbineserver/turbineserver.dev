@@ -5,8 +5,8 @@ module tests.describing
 import avin.net.http.{Response, ServerRequest}
 
 import dev.turbineserver.turbine.{
-  About, Answer, Content, Describe, Endpoint, FromBody, get, Input, Parameter, post, Query, Reply, router, Source,
-  StatusError
+  About, Answer, Content, Describe, Endpoint, FromBody, get, Input, Parameter, post, Query, Reply,
+  router, Source, StatusError
 }
 
 import tests.{compiled, problemsOf}
@@ -18,7 +18,12 @@ val people = router
   get(
     "/people/:id",
     (id: long) -> s"person $id",
-    about = About("One person", tags = ["people"], name = "findPerson", parameters = {"id": "Their number"})
+    about = About(
+      "One person",
+      tags = ["people"],
+      name = "findPerson",
+      parameters = {"id": "Their number"},
+    ),
   )
 
 described(p: Parameter) -> string
@@ -40,13 +45,20 @@ val scoreContent = Content("text/csv").withValue(Columns(["player", "points"]))
 
 impl Input for Score
   static source() -> Source = FromBody
-  static read(r: ServerRequest, param: string) -> Result[Score, StatusError] = r.text.split(",") match
-    [player, points] if points.toIntOption().isDefined -> Ok(Score(player, points.toIntOption().get))
+  static read(
+      r: ServerRequest,
+      param: string,
+  ) -> Result[Score, StatusError] = r.text.split(",") match
+    [player, points] if points.toIntOption().isDefined -> Ok(
+      Score(player, points.toIntOption().get)
+    )
     _ -> Err(StatusError(400, "expected a player and a whole number of points"))
   static contents() -> Vector[Content] = [scoreContent]
 
 impl Reply for Score
-  toReply() -> Result[Response, StatusError] = Ok(Response.bytes(200, s"$player,$points".utf8, "text/csv"))
+  toReply() -> Result[Response, StatusError] = Ok(
+    Response.bytes(200, s"$player,$points".utf8, "text/csv")
+  )
   static answers() -> Vector[Answer] = [Answer(Some(200), Some(scoreContent))]
 
 val scores = router
@@ -64,8 +76,15 @@ listed()
 
 @test("a name in About.parameters that is no parameter of the route does not compile")
 unknownDescribed()
-  val r = router().get("/users/:id", (id: long) -> "x", about = About("A user", parameters = {"ident": "The user"}))
-  assertEq(problemsOf(r), "the route GET `/users/:id` describes the parameter `ident`, which it does not have")
+  val r = router().get(
+    "/users/:id",
+    (id: long) -> "x",
+    about = About("A user", parameters = {"ident": "The user"}),
+  )
+  assertEq(
+    problemsOf(r),
+    "the route GET `/users/:id` describes the parameter `ident`, which it does not have",
+  )
 
 @test("a builder's route is given its text the same way, and a raw handler has no signature")
 builderText()

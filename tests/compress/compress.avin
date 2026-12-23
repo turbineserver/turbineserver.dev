@@ -28,8 +28,14 @@ main()
 compressPage()
   val table = compiled(app)
   val zipped = asked(table, "GET", "/api/report", [("Accept-Encoding", "gzip, deflate")])
-  assertEq(s"${zipped.header("Content-Encoding")} ${zipped.header("Vary")}", "Some(gzip) Some(Accept-Encoding)")
+  assertEq(
+    s"${zipped.header("Content-Encoding")} ${zipped.header("Vary")}",
+    "Some(gzip) Some(Accept-Encoding)",
+  )
   val plain = asked(table, "GET", "/api/report", [])
-  assertEq(s"${plain.header("Content-Encoding")} ${plain.header("Vary")}", "None Some(Accept-Encoding)")
+  assertEq(
+    s"${plain.header("Content-Encoding")} ${plain.header("Vary")}",
+    "None Some(Accept-Encoding)",
+  )
   val health = asked(table, "GET", "/health", [("Accept-Encoding", "gzip")])
   assertEq(s"${health.header("Content-Encoding")} ${health.header("Vary")}", "None None")

@@ -13,11 +13,17 @@ val api = router
   errorFormat(problemErrors)
   get("/users/:id", (id: long) -> userName(id))
 
-val outOfCredit = Problem("https://example.com/probs/out-of-credit", "You do not have enough credit.")
+val outOfCredit = Problem(
+  "https://example.com/probs/out-of-credit",
+  "You do not have enough credit.",
+)
 
 val shop = router
   errorFormat(problemErrors)
-  post("/purchases", () -> outOfCredit.with("balance", 30).error(403, "Your balance is 30, but that costs 50."))
+  post(
+    "/purchases",
+    () -> outOfCredit.with("balance", 30).error(403, "Your balance is 30, but that costs 50."),
+  )
 
 val profiles = router
   errorFormat(problemErrors)
@@ -28,7 +34,7 @@ problemApi()
   val table = compiled(api)
   assertEq(
     got(table, "/users/7"),
-    "404 {\"title\":\"Not Found\",\"status\":404,\"detail\":\"there is no user 7\"}"
+    "404 {\"title\":\"Not Found\",\"status\":404,\"detail\":\"there is no user 7\"}",
   )
   assertEq(got(table, "/users/1"), "200 ada")
 
@@ -36,9 +42,9 @@ problemApi()
 problemDocuments()
   assertEq(
     got(compiled(shop), "POST", "/purchases"),
-    "403 {\"type\":\"https://example.com/probs/out-of-credit\",\"title\":\"You do not have enough credit.\",\"status\":403,\"detail\":\"Your balance is 30, but that costs 50.\",\"balance\":30}"
+    "403 {\"type\":\"https://example.com/probs/out-of-credit\",\"title\":\"You do not have enough credit.\",\"status\":403,\"detail\":\"Your balance is 30, but that costs 50.\",\"balance\":30}",
   )
   assertEq(
     got(compiled(profiles), "POST", "/profiles"),
-    "422 {\"title\":\"Unprocessable Content\",\"status\":422,\"errors\":[{\"pointer\":\"#/age\",\"detail\":\"must be a positive integer\"}]}"
+    "422 {\"title\":\"Unprocessable Content\",\"status\":422,\"errors\":[{\"pointer\":\"#/age\",\"detail\":\"must be a positive integer\"}]}",
   )

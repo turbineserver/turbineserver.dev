@@ -41,8 +41,8 @@ mountingEndpoints()
       "GET /drafts/:post/comments",
       "GET /authors/:author",
       "GET /authors/:author/posts",
-      "GET /authors/:author/posts/:post/comments"
-    ]
+      "GET /authors/:author/posts/:post/comments",
+    ],
   )
 
 @test("the mounting page's blog answers as the page says, the prefix's parameter readable")
@@ -55,21 +55,30 @@ mountingAnswers()
   val read = compiled(
     router().mount(
       "/authors/:author",
-      router().get("/posts/:post", r -> Response.text(200, s"${r.param("author")} ${r.param("post")}"))
+      router().get(
+        "/posts/:post",
+        r -> Response.text(200, s"${r.param("author")} ${r.param("post")}"),
+      ),
     )
   )
   assertEq(got(read, "/authors/ada/posts/3"), "200 ada 3")
 
 @test("the mounting page's name bound twice is refused with the message it shows")
 mountingTwice()
-  assertEq(problemsOf(twice), "the route GET `/users/:id/friends/:id` is malformed: it binds `id` twice")
+  assertEq(
+    problemsOf(twice),
+    "the route GET `/users/:id/friends/:id` is malformed: it binds `id` twice",
+  )
 
 @test("the mounting page's prefix rules: a trailing `/` and a `*name` are refused")
 mountingPrefixes()
-  assertEq(problemsOf(router().mount("/a/", posts)), "the mount prefix `/a/` under `/` is malformed: it ends with `/`")
+  assertEq(
+    problemsOf(router().mount("/a/", posts)),
+    "the mount prefix `/a/` under `/` is malformed: it ends with `/`",
+  )
   assertEq(
     problemsOf(router().mount("/a/*rest", posts)),
-    "the mount prefix `/a/*rest` under `/` is malformed: a prefix cannot hold the segment `*rest`"
+    "the mount prefix `/a/*rest` under `/` is malformed: a prefix cannot hold the segment `*rest`",
   )
 
 @test("the mounting page's scope answers as the page says")
@@ -94,7 +103,10 @@ val sites = router
 val sitesBuilt = router()
   .get("/", _ -> Response.text(200, "the main site"))
   .host("api.example.com", router().use(traced).get("/users/:id", user))
-  .host("*.example.com", router().get("/", r -> Response.text(200, s"the site of ${r.host.getOrElse("-")}")))
+  .host(
+    "*.example.com",
+    router().get("/", r -> Response.text(200, s"the site of ${r.host.getOrElse("-")}")),
+  )
 
 hosted(table: RouteTable, host: string, target: string) -> string
   val response = table.handle(ServerRequest("GET", target, [("Host", host)]))
@@ -120,7 +132,11 @@ mountingHostMatching()
   assertEq(hosted(table, "example.com", "/"), "200 the main site -")
   assertEq(hosted(table, "a.b.example.com", "/"), "200 the main site -")
   val forwarded = table.handle(
-    ServerRequest("GET", "/users/7", [("Host", "other.org"), ("X-Forwarded-Host", "api.example.com")])
+    ServerRequest(
+      "GET",
+      "/users/7",
+      [("Host", "other.org"), ("X-Forwarded-Host", "api.example.com")],
+    )
   )
   assertEq(forwarded.status, 404)
 

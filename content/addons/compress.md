@@ -12,7 +12,7 @@ responses that carry a coding of their own.
 
 ```hocon
 dependencies {
-  compress { git = "github.com/turbineserver/compress", version = "0.0.3" }
+  compress { git = "github.com/turbineserver/compress", version = "0.0.4" }
 }
 ```
 

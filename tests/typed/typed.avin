@@ -3,7 +3,11 @@ module tests.typed
 // The typed-handlers page's examples: path inputs by position beside a raw route, the request as
 // an input, `PathRest`, query types and a body input.
 import avin.net.http.{Response, ServerRequest}
-import dev.turbineserver.turbine.{FromBody, get, Input, PathRest, post, Query, router, Source, StatusError}
+
+import dev.turbineserver.turbine.{
+  FromBody, get, Input, PathRest, post, Query, router, Source, StatusError
+}
+
 import tests.{compiled, got, sent}
 
 val notes = router
@@ -54,7 +58,10 @@ typedNotes()
   assertEq(got(table, "/users/7/posts/2"), "200 post 2 of user 7")
   assertEq(got(table, "/users/abc"), "400 the route parameter `id` is `abc`, which is not a long")
   assertEq(sent(table, "POST", "/raw", "text/plain", "hi"), "201 hi")
-  assertEq(got(compiled(router().get("/users/:id", (id: long) -> s"user $id")), "/users/7"), "200 user 7")
+  assertEq(
+    got(compiled(router().get("/users/:id", (id: long) -> s"user $id")), "/users/7"),
+    "200 user 7",
+  )
 
 @test("the typed-handlers page's request input beside a path input")
 typedRequest()
@@ -62,7 +69,7 @@ typedRequest()
   assertEq(got(table, "/greet/ada"), "200 hello, ada, from someone")
   assertEq(
     table.handle(ServerRequest("GET", "/greet/ada", [("User-Agent", "curl")])).text,
-    "hello, ada, from curl"
+    "hello, ada, from curl",
   )
   assertEq(got(compiled(router().get("/", r -> Response.text(200, "hi"))), "/"), "200 hi")
 
@@ -73,7 +80,7 @@ typedRequestOnly()
   assertEq(got(table, "/typed"), "200 hi")
   assertEq(
     got(compiled(router().get("/m", (r: ServerRequest) -> s"${r.method} ${r.path}")), "/m"),
-    "200 GET /m"
+    "200 GET /m",
   )
 
 @test("the typed-handlers page's `PathRest` reads the rest of the path")

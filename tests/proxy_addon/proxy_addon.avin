@@ -13,7 +13,7 @@ import dev.turbineserver.turbine.{get, lifecycle, mount, router, Router}
 val api = ReverseProxy(
   ["http://10.0.0.5:8080", "http://10.0.0.6:8080"],
   stripPrefix = "/api",
-  healthCheck = Some(HealthCheck("/health", seconds(5)))
+  healthCheck = Some(HealthCheck("/health", seconds(5))),
 )
 
 val app = router
@@ -54,7 +54,9 @@ closedUrl() -> string
 pageCompiles()
   assert(app.compile().isOk)
 
-@test("`/api` is stripped, the upstreams take turns, and the client's `X-Forwarded-For` is replaced")
+@test(
+  "`/api` is stripped, the upstreams take turns, and the client's `X-Forwarded-For` is replaced"
+)
 proxyStripsAndRotates()
   val a = upstream("a")
   defer a.shutdown()
@@ -73,9 +75,11 @@ proxyStripsAndRotates()
   assert(second.contains(" / "))
   assertEq(http.get(base + "/status").ok.get.text, "ok")
   val spoofed = http.get(base + "/api/x", [("X-Forwarded-For", "6.6.6.6")]).ok.get.text
-  assert(!spoofed.contains("6.6.6.6"))
+  assert(not spoofed.contains("6.6.6.6"))
 
-@test("an upstream that refuses is passed over for the next, and with none left the answer is `502`")
+@test(
+  "an upstream that refuses is passed over for the next, and with none left the answer is `502`"
+)
 proxyRefused()
   val a = upstream("a")
   defer a.shutdown()
@@ -85,6 +89,8 @@ proxyRefused()
   defer one.shutdown()
   assert(http.get(urlOf(one) + "/api/x").ok.get.text.startsWith("a "))
   assert(http.get(urlOf(one) + "/api/x").ok.get.text.startsWith("a "))
-  val none = shaped(ReverseProxy([closedUrl()], stripPrefix = "/api")).compile().ok.get.serve("127.0.0.1", 0).ok.get
+  val none = shaped(
+    ReverseProxy([closedUrl()], stripPrefix = "/api")
+  ).compile().ok.get.serve("127.0.0.1", 0).ok.get
   defer none.shutdown()
   assertEq(http.get(urlOf(none) + "/api/x").ok.get.status, 502)

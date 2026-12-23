@@ -42,12 +42,12 @@ routeDataPrefixes()
 routeDataNoOrg()
   assertEq(
     problemsOf(router().mount("/people", members)),
-    "the route GET `/people/:id/org` does not fit its handler: its handler reads the parameter `org`, which the route does not bind"
+    "the route GET `/people/:id/org` does not fit its handler: its handler reads the parameter `org`, which the route does not bind",
   )
 
 @test("the route-data page's unmarked field is refused with the message it shows")
 routeDataLoose()
   assertEq(
     problemsOf(loose),
-    "the route GET `/loose/:id` does not fit its handler: the field `id` of `Loose` is read from the path but is not marked `@Bound`"
+    "the route GET `/loose/:id` does not fit its handler: the field `id` of `Loose` is read from the path but is not marked `@Bound`",
   )

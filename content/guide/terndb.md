@@ -30,7 +30,11 @@ import avin.time.seconds
 import dev.avinlang.json.JsonEncoder
 import dev.turbineserver.health.{check, health, Health}
 import dev.turbineserver.json_body.Json
-import dev.turbineserver.turbine.{get, lifecycle, mount, resource, Resource, router, Router, StatusError}
+
+import dev.turbineserver.turbine.{
+  get, lifecycle, mount, resource, Resource, router, Router, StatusError
+}
+
 import org.terndb.client.{FromRow, TernColumn, TernConfig, TernError, TernPool}
 
 // A TernDB pool as a lifecycle resource: opened and pinged before the server listens, closed once it
@@ -61,7 +65,11 @@ an `Err(TernError)`, never a trap. `pool.use(c -> c.sql(text, params*))` lends a
 query, and takes it back however the query ends; parameters follow the text, numbered `$1`, `$2`, ….
 
 ```avin
-data Product(id: long, @TernColumn("product_name") name: string, price: long) derives FromRow, JsonEncoder
+data Product(
+    id: long,
+    @TernColumn("product_name") name: string,
+    price: long,
+) derives FromRow, JsonEncoder
 
 // A failed query is answered `502`; its reason is the operator's business, not the client's.
 unavailable(e: TernError) -> StatusError = StatusError(502, "the database did not answer")
@@ -77,7 +85,9 @@ product(db: Resource[TernPool], id: long) -> Result[Json[Product], StatusError]
 
 products(db: Resource[TernPool]) -> Result[Json[Vector[Product]], StatusError]
   val pool = db.get()
-  val result = pool.use(c -> c.sql("select id, product_name, price from products order by id")).mapErr(unavailable)?
+  val result = pool.use(
+    c -> c.sql("select id, product_name, price from products order by id")
+  ).mapErr(unavailable)?
   var found: Vector[Product] = []
   for row in result.rows
     found = found :+ row.decode[Product]().mapErr(unavailable)?
@@ -105,7 +115,10 @@ routes(db: Resource[TernPool], ops: Health) -> Router = router
 main()
   val db = database(TernConfig(socket = Some("/run/terndb.sock"), password = Some("secret")))
   val life = lifecycle([db], grace = seconds(5))
-  val ops = health(life, [check("terndb", () -> db.get().ping().mapErr(e -> s"$e"), timeout = seconds(1))])
+  val ops = health(
+    life,
+    [check("terndb", () -> db.get().ping().mapErr(e -> s"$e"), timeout = seconds(1))],
+  )
   val table = routes(db, ops).compile().ok.get
   life.serve(table, "0.0.0.0", 8080) match
     Ok(_) -> ()

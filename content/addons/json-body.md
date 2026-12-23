@@ -11,8 +11,8 @@ A handler parameter of type `Json[T]` is read from the request's body, decoded b
 
 ```hocon
 dependencies {
-  json-body { git = "github.com/turbineserver/json-body", version = "0.0.5" }
-  json { git = "github.com/avin-lang/json", version = "0.0.5" }
+  json-body { git = "github.com/turbineserver/json-body", version = "0.0.7" }
+  json { git = "github.com/avin-lang/json", version = "0.0.10" }
 }
 ```
 
@@ -124,6 +124,34 @@ A `Json` input is read only for the routes whose handlers take one. A router's m
 refused body's `415` or `400` as it wraps the handler's reply, so an access log records it and a
 CORS middleware marks it; the format in scope renders the error before the middleware sees the
 response.
+
+## Describing routes
+
+`Json[T]` tells turbine's [`endpoints()`](/guide/describing/#reading-the-descriptions) what it reads
+and what it answers, for a program that writes the routes' documentation or an OpenAPI document. A
+`Json[T]` body is one `Content` of the type `application/json`, and a `Json[T]` reply is one `Answer`
+of that type. Each carries the json package's `JsonSchema` of `T`: the decoder's for a body, whose
+objects may hold keys no field has and whose `Option` fields may be absent, and the encoder's for a
+reply, which writes every field, `None` as `null` unless the field is marked `@JsonOmitNone`. The
+answer has no status, since a reply's status is its value's and not its type's.
+
+```avin
+import dev.avinlang.json.JsonSchema
+
+val create = api.endpoints().find(e -> e.method == "POST").get.signature.get
+val reads = create.body.get.contents(0).value[JsonSchema]().get
+val writes = create.answers(0).content.get.value[JsonSchema]().get
+```
+
+`reads.toJson()` is the JSON Schema (draft 2020-12) of a `NewUser` body, and `writes.toJson()` that
+of the `User` answered. Each type is a named definition, so a nested type is referred to and a
+recursive one ends at a reference to itself; a key renamed with `@JsonKey` is under its JSON name.
+`requestContent[T]()` and `replyContent[T]()`, of the module `dev.turbineserver.json_body`, are the
+two `Content`s, for an input or a reply of a program's own that reads or answers JSON.
+
+The `415` and `400` a body is refused with are not described: like the `400` of a path parameter that
+does not read, they are errors any route reading a body may answer, and the description leaves them
+to the reader.
 
 ## Testing
 

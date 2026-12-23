@@ -14,13 +14,15 @@ import tests.{compiled, got}
 data Database(url: string, password: Secret, poolSize: int = 10) derives FromConfig
 
 impl Validate for Database
-  validate() -> Vector[Invalid] = if poolSize < 1 then [Invalid("poolSize", "must be at least 1")] else []
+  validate() -> Vector[Invalid] = if poolSize < 1 then [
+    Invalid("poolSize", "must be at least 1"),
+  ] else []
 
 data Settings(
     host: string = "0.0.0.0",
     port: int = 8080,
     database: Database,
-    grace: Duration = seconds(10)
+    grace: Duration = seconds(10),
 ) derives FromConfig
 
 routes(settings: Settings) -> Router = router
@@ -46,7 +48,9 @@ private shown(r: Result[Settings, config.ConfigError]) -> string = r match
   Ok(settings) -> s"${settings.host}:${settings.port} ${settings.database} ${settings.grace}"
   Err(e) -> s"$e"
 
-@test("a file and a password variable make the settings, the defaults filling what the file leaves out")
+@test(
+  "a file and a password variable make the settings, the defaults filling what the file leaves out"
+)
 configurationFile()
   val r = config.parse[Settings](file(), "app.hocon", "APP", {"APP_DATABASE_PASSWORD": "hunter2"})
   assertEq(shown(r), "0.0.0.0:8080 Database(postgres://db/app, <secret>, 4) 10s")
@@ -58,38 +62,51 @@ configurationOverride()
     file() + "port = 9000\n",
     "app.hocon",
     "APP",
-    {"APP_DATABASE_PASSWORD": "hunter2", "APP_PORT": "9090", "APP_GRACE": "30s"}
+    {"APP_DATABASE_PASSWORD": "hunter2", "APP_PORT": "9090", "APP_GRACE": "30s"},
   )
   assertEq(shown(r), "0.0.0.0:9090 Database(postgres://db/app, <secret>, 4) 30s")
   assertEq(
-    shown(config.parse[Settings](file(), "app.hocon", "APP", {"APP_DATABASE_PASSWORD": "x", "APP_PORT": "x"})),
-    "APP_PORT: port: \"x\" is not an integer"
+    shown(
+      config.parse[Settings](
+        file(),
+        "app.hocon",
+        "APP",
+        {"APP_DATABASE_PASSWORD": "x", "APP_PORT": "x"},
+      )
+    ),
+    "APP_PORT: port: \"x\" is not an integer",
   )
 
-@test("APP_DATABASE_PASSWORD_FILE names the file the password is read from, a trailing new line taken off")
+@test(
+  "APP_DATABASE_PASSWORD_FILE names the file the password is read from, a trailing new line taken off"
+)
 configurationPasswordFile()
   val r = config.parse[Settings](
     file(),
     "app.hocon",
     "APP",
     {"APP_DATABASE_PASSWORD_FILE": "/run/secrets/db"},
-    readFile = name -> if name == "/run/secrets/db" then Ok("from-a-file\n") else Err("no such file")
+    readFile = name -> if name == "/run/secrets/db" then Ok(
+      "from-a-file\n"
+    ) else Err("no such file"),
   )
   assertEq(r.ok.get.database.password.reveal, "from-a-file")
   assertEq(shown(r), "0.0.0.0:8080 Database(postgres://db/app, <secret>, 4) 10s")
 
-@test("both the password variable and its file variable is a problem, and the password is never shown")
+@test(
+  "both the password variable and its file variable is a problem, and the password is never shown"
+)
 configurationBothPasswords()
   val r = config.parse[Settings](
     file(),
     "app.hocon",
     "APP",
     {"APP_DATABASE_PASSWORD": "hunter2", "APP_DATABASE_PASSWORD_FILE": "/run/secrets/db"},
-    readFile = name -> Ok("other")
+    readFile = name -> Ok("other"),
   )
   assert(r.isErr)
-  assert(!shown(r).contains("hunter2"))
-  assert(!shown(r).contains("other"))
+  assert(not shown(r).contains("hunter2"))
+  assert(not shown(r).contains("other"))
 
 @test("a file with mistakes prints every problem at once, one a line")
 configurationProblems()
@@ -100,8 +117,8 @@ configurationProblems()
       "app.hocon:1:8: port: \"eighty\" is not an integer",
       "database.password: missing: set it in app.hocon or with APP_DATABASE_PASSWORD or APP_DATABASE_PASSWORD_FILE",
       "app.hocon:4:3: database.poolsize: unknown setting; did you mean poolSize?",
-      "app.hocon:6:9: grace: \"30\" has no unit: write 30s, 30ms or 30 minutes"
-    ].mkString("\n")
+      "app.hocon:6:9: grace: \"30\" has no unit: write 30s, 30ms or 30 minutes",
+    ].mkString("\n"),
   )
 
 @test("a refusal of the type's own check is a problem placed where the setting was written")
@@ -109,24 +126,36 @@ configurationValidate()
   val text = "database { url = u, poolSize = 0 }"
   assertEq(
     shown(config.parse[Settings](text, "app.hocon", "APP", {"APP_DATABASE_PASSWORD": "p"})),
-    "app.hocon:1:32: database.poolSize: must be at least 1"
+    "app.hocon:1:32: database.poolSize: must be at least 1",
   )
 
-@test("a variable with the prefix that no setting has is a problem, and an absent file is read as no settings")
+@test(
+  "a variable with the prefix that no setting has is a problem, and an absent file is read as no settings"
+)
 configurationEdges()
   assert(
     shown(
-      config.parse[Settings](file(), "app.hocon", "APP", {"APP_DATABASE_PASSWORD": "p", "APP_PORTT": "1"})
+      config.parse[Settings](
+        file(),
+        "app.hocon",
+        "APP",
+        {"APP_DATABASE_PASSWORD": "p", "APP_PORTT": "1"},
+      )
     ).contains("APP_PORTT")
   )
   assert(config.load[Settings]("/nonexistent/app.hocon", env = "APP", optional = true).isErr)
   assertEq(
     config.load[Settings]("/nonexistent/app.hocon", env = "APP").err.get.toString(),
-    "/nonexistent/app.hocon: the file does not exist"
+    "/nonexistent/app.hocon: the file does not exist",
   )
 
 @test("the routes answer with the settings' database, its password hidden")
 configurationRoutes()
-  val settings = config.parse[Settings](file(), "app.hocon", "APP", {"APP_DATABASE_PASSWORD": "hunter2"}).ok.get
+  val settings = config.parse[Settings](
+    file(),
+    "app.hocon",
+    "APP",
+    {"APP_DATABASE_PASSWORD": "hunter2"},
+  ).ok.get
   val table = compiled(routes(settings))
   assertEq(got(table, "/"), "200 " + "serving with Database(postgres://db/app, <secret>, 4)")

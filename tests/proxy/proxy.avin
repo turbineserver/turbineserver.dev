@@ -26,29 +26,39 @@ proxyWhoami()
     ("X-Forwarded-For", "6.6.6.6, 203.0.113.9"),
     ("X-Forwarded-Proto", "https"),
     ("X-Forwarded-Host", "api.example"),
-    ("Host", "inner")
+    ("Host", "inner"),
   ]
   assertEq(
     table.handle(ServerRequest("GET", "/whoami", headers, remote = Some("10.0.0.2"))).text,
-    "203.0.113.9 https api.example"
+    "203.0.113.9 https api.example",
   )
   assertEq(
     table.handle(ServerRequest("GET", "/whoami", headers, remote = Some("198.51.100.7"))).text,
-    "198.51.100.7 http inner"
+    "198.51.100.7 http inner",
   )
-  val unknown = [("X-Forwarded-For", "203.0.113.9, unknown"), ("X-Forwarded-Proto", "https"), ("Host", "inner")]
+  val unknown = [
+    ("X-Forwarded-For", "203.0.113.9, unknown"),
+    ("X-Forwarded-Proto", "https"),
+    ("Host", "inner"),
+  ]
   assertEq(
     table.handle(ServerRequest("GET", "/whoami", unknown, remote = Some("10.0.0.2"))).text,
-    "10.0.0.2 http inner"
+    "10.0.0.2 http inner",
   )
 
 @test("the reverse-proxy page's builder form believes the same proxy")
 proxyBuilder()
-  val table = compiled(router().use(trustedProxies(["10.0.0.0/8", "fd00::/8"])).get("/whoami", whoami))
-  val headers = [("X-Forwarded-For", "203.0.113.9"), ("X-Forwarded-Proto", "https"), ("Host", "inner")]
+  val table = compiled(
+    router().use(trustedProxies(["10.0.0.0/8", "fd00::/8"])).get("/whoami", whoami)
+  )
+  val headers = [
+    ("X-Forwarded-For", "203.0.113.9"),
+    ("X-Forwarded-Proto", "https"),
+    ("Host", "inner"),
+  ]
   assertEq(
     table.handle(ServerRequest("GET", "/whoami", headers, remote = Some("fd00::2"))).text,
-    "203.0.113.9 https inner"
+    "203.0.113.9 https inner",
   )
 
 @test("the reverse-proxy page's values asked directly")

@@ -66,7 +66,9 @@ all decide it. A request the table answers `404` or `405` is read whole. `table.
 routes stream, each `Endpoint` with a `streams` flag:
 
 ```avin
-val streamed = uploads.compile().ok.get.endpoints.filter(e -> e.streams).map(e -> s"${e.method} ${e.pattern}")
+val streamed = uploads.compile().ok.get.endpoints.filter(e -> e.streams).map(
+  e -> s"${e.method} ${e.pattern}"
+)
 ```
 
 which is `["PUT /files/:name", "POST /sizes"]`.

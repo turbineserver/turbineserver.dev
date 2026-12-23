@@ -12,7 +12,7 @@ for a program that wants to ask for certificates itself.
 
 ```hocon
 dependencies {
-  acme { git = "github.com/turbineserver/acme", version = "0.0.2" }
+  acme { git = "github.com/turbineserver/acme", version = "0.0.3" }
 }
 ```
 
@@ -32,7 +32,7 @@ main()
     ["example.com", "www.example.com"],
     "admin@example.com",
     DirectoryStorage("/var/lib/shop/certificates"),
-    agreesToTerms = true
+    agreesToTerms = true,
   )
   val site = router
     get("/", () -> "Hello over https")
@@ -89,8 +89,10 @@ is any other, by its directory's URL:
 
 ```avin
 import avin.net.tls.TlsServer
+
 import dev.turbineserver.acme.{
-  AutoCertificates, CertificateEvent, DirectoryStorage, Http01, LetsEncryptStaging, TlsAlpn01, logEvent
+  AutoCertificates, CertificateEvent, DirectoryStorage, Http01, LetsEncryptStaging, TlsAlpn01,
+  logEvent
 }
 
 trial(usual: TlsServer) -> AutoCertificates = AutoCertificates(
@@ -157,14 +159,17 @@ main()
     ["example.com"],
     "admin@example.com",
     DirectoryStorage("/var/lib/shop/certificates"),
-    agreesToTerms = true
+    agreesToTerms = true,
   )
   val life = lifecycle([certificates.redirects(), certificates])
   val ops = health(
     life,
     [
-      check("certificates", () -> if certificates.allValid() then Ok(()) else Err("a name has no valid certificate"))
-    ]
+      check(
+        "certificates",
+        () -> if certificates.allValid() then Ok(()) else Err("a name has no valid certificate"),
+      ),
+    ],
   )
   val site = router
     get("/", () -> "Hello over https")

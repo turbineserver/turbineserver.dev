@@ -10,7 +10,7 @@ answered it. Each request is given an id, which the handler reads and the client
 
 ```hocon
 dependencies {
-  access-log { git = "github.com/turbineserver/access-log", version = "0.0.3" }
+  access-log { git = "github.com/turbineserver/access-log", version = "0.0.4" }
 }
 ```
 

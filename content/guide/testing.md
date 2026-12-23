@@ -28,7 +28,9 @@ val notes = router
   errorFormat(oneLine)
   get(
     "/notes/:id",
-    (id: long) -> if id == 1 then Ok("milk") else Err[string, StatusError](StatusError(404, s"no note $id"))
+    (id: long) -> if id == 1 then Ok("milk") else Err[string, StatusError](
+      StatusError(404, s"no note $id")
+    ),
   )
   post("/notes", (r: ServerRequest) -> Response.json(201, r.text))
   get("/crash", () -> crash())
@@ -39,7 +41,10 @@ notesAnswer()
   assertEq(client.get("/notes/1").text, "milk")
   assertEq(client.get("/notes/2").text, "error 404: no note 2")
   assertEq(client.request("POST", "/notes").json("{\"text\":\"eggs\"}").send().status, 201)
-  assertEq(client.request("GET", "/notes/1").header("Accept", "text/plain").query("v", "2").send().status, 200)
+  assertEq(
+    client.request("GET", "/notes/1").header("Accept", "text/plain").query("v", "2").send().status,
+    200,
+  )
   val served = TestClient.served(notes.compile().ok.get)
   defer served.close()
   assertEq(served.get("/crash").text, "error 500: ")
@@ -95,7 +100,10 @@ val sessions: Router = router()
   .post("/login", _ -> Response.text(200, "in").withHeader("Set-Cookie", "sid=abc; Path=/"))
   .get(
     "/me",
-    r -> Response.text(200, r.headers.filter(h -> h.0.equalsIgnoreCase("Cookie")).map(h -> h.1).mkString(" | "))
+    r -> Response.text(
+      200,
+      r.headers.filter(h -> h.0.equalsIgnoreCase("Cookie")).map(h -> h.1).mkString(" | "),
+    ),
   )
 
 @test("a cookie a response sets is sent with the requests after")

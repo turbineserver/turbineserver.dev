@@ -35,13 +35,15 @@ import dev.turbineserver.turbine.{get, lifecycle, router, Router}
 data Database(url: string, password: Secret, poolSize: int = 10) derives FromConfig
 
 impl Validate for Database
-  validate() -> Vector[Invalid] = if poolSize < 1 then [Invalid("poolSize", "must be at least 1")] else []
+  validate() -> Vector[Invalid] = if poolSize < 1 then [
+    Invalid("poolSize", "must be at least 1"),
+  ] else []
 
 data Settings(
-  host: string = "0.0.0.0",
-  port: int = 8080,
-  database: Database,
-  grace: Duration = seconds(10)
+    host: string = "0.0.0.0",
+    port: int = 8080,
+    database: Database,
+    grace: Duration = seconds(10),
 ) derives FromConfig
 ```
 
