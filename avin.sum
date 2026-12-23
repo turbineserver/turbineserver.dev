@@ -37,3 +37,6 @@ github.com/avin-lang/config v0.0.2 sha256:fc4776b7f11fb31ae29a6fecf0d7c850419229
 github.com/avin-lang/hocon v0.0.2 sha256:eea8d5c0beb0c2ba1fa1279817bf8c4ef0729b1d40caa68477c57b9116ee5323
 github.com/turbineserver/json-body v0.0.8 sha256:bb3a8fd82b8f5bcc6b5a33706bbfc6d3b493630bad1d90f1cab2c4e8d10d94bf
 github.com/turbineserver/openapi v0.0.2 sha256:89faadd740157a7869fc0325b863204d96d657643b0d086bf1a4e15f1763dd39
+github.com/turbineserver/turbine v0.0.23 sha256:a548daa1a3b672e5b35527ff444320a777d3ded4b8ac03ab792aaac03c1c443f
+github.com/turbineserver/openapi v0.0.4 sha256:e4416e0a999ff4f3bc68a65bc98290e9ff3ac2538f14baef58b788b2102b5c4d
+github.com/terndb/terndb-avin v0.0.2 sha256:7d7ff1a0859395c3ff9b248e9759ac2eb1979957f39cdaae9948bff92d8369c8

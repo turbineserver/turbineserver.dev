@@ -80,7 +80,7 @@ val misfits = router
 ```
 
 ```text
-the route GET `/users/:id/posts/:post` does not fit its handler: its pattern binds 2 parameters and its handler takes 3 from the path
+the route GET `/users/:id/posts/:post` does not fit its handler: its full pattern binds 2 parameters and its handler takes 3 from the path
 the route GET `/users/:id` does not fit its handler: its handler does not read the parameter `id`
 ```
 
@@ -88,13 +88,15 @@ The problems a handler can have:
 
 | Problem | Meaning |
 |---|---|
-| `TooManyPathInputs` | The handler takes more inputs from the path than the route's own pattern binds. |
+| `TooManyPathInputs` | The handler takes more inputs from the path than the route's full pattern binds, its mount prefixes included. |
 | `UnreadParameter` | No input reads one of the parameters of the route's own pattern. |
 | `SegmentForRest` | A single-segment input stands at a `*name` parameter, which only `PathRest` reads. |
 | `RestForSegment` | A `PathRest` input stands at a `:name` parameter. |
 | `UnknownParameter` | A route data field names a parameter the route's full pattern does not bind. |
 | `UnmarkedPathField` | A route data field is read from the path without `@Bound`. |
 | `BoundNotFromPath` | A route data field is marked `@Bound` but is not read from the path. |
+| `NotAHeaderName` | A [headers](/guide/typed-handlers/#headers) field reads a name that is not a header name. |
+| `HeaderOfTheServer` | A headers field reads a header that frames the message or manages the connection, which is the server's. |
 
 [Compiling and serving](/guide/serving/) lists the problems of the tree itself, such as conflicts
 and malformed patterns.

@@ -12,7 +12,7 @@ The program depends on turbine and these add-ons, and on Avin's `config` package
 
 ```hocon
 dependencies {
-  turbine { git = "github.com/turbineserver/turbine", version = "0.0.19" }
+  turbine { git = "github.com/turbineserver/turbine", version = "0.0.23" }
   acme { git = "github.com/turbineserver/acme", version = "0.0.3" }
   static { git = "github.com/turbineserver/static", version = "0.0.4" }
   compress { git = "github.com/turbineserver/compress", version = "0.0.4" }

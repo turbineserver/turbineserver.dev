@@ -1,6 +1,6 @@
 ---
 title: Route data
-summary: One data type gathering what a route reads, route parameters by name; and why positions ignore mount prefixes.
+summary: One data type gathering what a route reads, route parameters by name; and how handlers read the parameters of mount prefixes.
 weight: 6
 ---
 
@@ -8,8 +8,8 @@ weight: 6
 
 Instead of positions, one data type can gather everything a route reads. A type that
 `derives RouteData` reads each field marked `@Bound` from the route parameter of its own name, and
-every other field as its type says: a query type from the query string, a body input from the
-body, another route data type through its own fields.
+every other field as its type says: a query type from the query string, a headers type from the
+headers, a body input from the body, another route data type through its own fields.
 
 ```avin
 import dev.turbineserver.turbine.{Bound, put, Query, RouteData, router}
@@ -23,19 +23,24 @@ val renames = router
 ```
 
 `PUT /orgs/acme/users/3?page=2` answers `acme 3 page 2`. A field read by name may have any path
-input type, `PathRest` for a `*name` parameter among them.
+input type, `PathRest` for a `*name` parameter among them, or a type of your own that
+[`derives PathParam`](/guide/typed-handlers/#parameter-types-of-your-own).
 
 ## Mount prefixes
 
-Positions count only the parameters of the route's own pattern, as written in the router that
-declares it. **A parameter bound by the prefix a router is mounted under takes no position**; it is
-reached by name, through a route data field. So a router means the same wherever it is mounted:
+Positions are counted in the full pattern a route is reached through, its mount and scope prefixes
+included. **A handler taking no more path inputs than its own pattern binds reads its own
+parameters**, first to last, wherever its router is mounted. One taking more reads the rest from its
+prefixes: its path inputs line up with the last parameters of the full pattern, so a nested resource
+takes its parent's parameter as its first input. A prefix's parameter is also reached by name,
+through a route data field:
 
 ```avin
 import dev.turbineserver.turbine.{get, mount}
 
 val members = router
   get("/:id", (id: long) -> s"member $id")
+  get("/:id/role", (org: string, id: long) -> s"member $id of $org")
   get("/:id/org", (m: Membership) -> s"${m.id} of ${m.org}")
 
 data Membership(@Bound org: string, @Bound id: long) derives RouteData
@@ -45,14 +50,18 @@ val orgs = router
   mount("/teams/:org/members", members)
 ```
 
-`/orgs/acme/members/7` answers `member 7`: `id` is the first parameter of `members`' own pattern,
-and `:org` is not counted. `/teams/acme/members/7/org` answers `7 of acme`, reading `org` from the
-prefix by name.
+`/orgs/acme/members/7` answers `member 7`, its handler reading only its own `id`.
+`/orgs/acme/members/7/role` answers `member 7 of acme`: its handler takes one input more than
+`/:id/role` binds, which reads the prefix's `org`. `/teams/acme/members/7/org` answers `7 of acme`,
+reading `org` from the prefix by name. A route data field reads a parameter by its name; a
+positional input reads whichever parameter stands at its place, whatever it is named.
 
-Mounting `members` under a prefix that binds no `org` is refused, since its second route reads
-`org` by name:
+Each place a router is mounted is checked on its own. Mounting `members` under `/people`, a prefix
+binding nothing, is refused for two routes: `/:id/role` takes two inputs from a full pattern binding
+one, and `/:id/org` reads `org` by name:
 
 ```text
+the route GET `/people/:id/role` does not fit its handler: its full pattern binds 1 parameter and its handler takes 2 from the path
 the route GET `/people/:id/org` does not fit its handler: its handler reads the parameter `org`, which the route does not bind
 ```
 

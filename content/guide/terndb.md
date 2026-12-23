@@ -10,7 +10,7 @@ host as the server**; a TCP connection with TLS exists in the client but is not 
 
 ```hocon
 dependencies {
-  terndb { git = "github.com/terndb/terndb-avin", version = "0.0.1" }
+  terndb { git = "github.com/terndb/terndb-avin", version = "0.0.2" }
 }
 ```
 

@@ -122,8 +122,9 @@ not choose it: the `Host` header the server was asked with does.
 
 - **Specificity** is decided over the full patterns, so a route mounted deep in the tree competes
   with every other route on equal terms, whichever router declared it.
-- **Typed handlers** count path positions only in the pattern their own router declared, so a
-  router means the same wherever it is mounted. A parameter bound by a prefix is read by name; see
+- **Typed handlers** taking no more path inputs than their own pattern binds read their own
+  parameters, so such a router means the same wherever it is mounted. A handler taking more reads
+  the rest from its prefixes, and a route data field reads a prefix's parameter by name; see
   [route data](/guide/route-data/#mount-prefixes).
 - **Middleware** added to a router covers that router's subtree, wherever it is mounted, and
   nothing outside it.

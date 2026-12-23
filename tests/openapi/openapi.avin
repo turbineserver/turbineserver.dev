@@ -5,13 +5,18 @@ module tests.openapi
 // components, one host's document, and the problems. The page's types are of the module `app`, and
 // these of `tests.openapi`, so the components here are named `tests.openapi.User` where the page's
 // are `app.User`.
-import avin.net.http.ServerRequest
+import avin.net.http.{FromParam, ServerRequest}
 import dev.avinlang.json
 import dev.avinlang.json.{JsonDecoder, JsonEncoder}
 import dev.turbineserver.json_body.{Accepted, Created, Json, JsonStatus}
 import dev.turbineserver.openapi
 import dev.turbineserver.openapi.{DuplicateOperationId, Info, OpenApiError, Server, TemplateClash}
-import dev.turbineserver.turbine.{About, delete, get, host, mount, post, put, router}
+
+import dev.turbineserver.turbine.{
+  About, ChoiceValue, delete, get, HeaderName, Headers, host, IntegerValue, mount, ParamSchema,
+  ParamType, PathParam, post, put, Query, router, Router, TextValue,
+}
+
 import dev.turbineserver.turbine.testing.TestClient
 import tests.{compiled, got, problemsOf}
 
@@ -71,6 +76,102 @@ val clashing = router
   delete("/users/:name", (name: string) -> (), about = About("Remove a user", name = "user"))
 
 val refused = openapi.document(clashing, Info("Users", "1.0.0"))
+
+data Client(
+    @HeaderName("X-Request-ID") requestId: Option[string],
+    authorization: string,
+) derives Headers
+
+val account = router
+  get("/me", (c: Client) -> c.authorization)
+
+// A member's number, from 1.
+data MemberId(n: long) derives PathParam
+
+impl FromParam for MemberId
+  static parse(text: string) -> Option[MemberId] =
+    text.toLongOption().filter(n -> n >= 1).map(n -> MemberId(n))
+  static kind() -> string = "a member's number"
+
+impl ParamType for MemberId
+  static paramSchema() -> ParamSchema =
+    ParamSchema(IntegerValue(minimum = Some(1)), "int64", "A member's number")
+
+// The order to list a member's orders in.
+data Sort
+  Newest
+  Oldest
+
+impl FromParam for Sort
+  static parse(text: string) -> Option[Sort] = text match
+    "newest" -> Some(Newest)
+    "oldest" -> Some(Oldest)
+    _ -> None
+  static kind() -> string = "newest or oldest"
+
+impl ParamType for Sort
+  static paramSchema() -> ParamSchema = ParamSchema(ChoiceValue(["newest", "oldest"]))
+
+// A stock-keeping code: three capitals, a hyphen and four digits.
+data Sku(code: string)
+
+// Whether `text` is `n` characters, each from `low` to `high`.
+spans(text: string, n: int, low: char, high: char) -> bool =
+  text.charCount == n and text.forall(c -> low <= c <= high)
+
+// Whether `text` is three capitals, a hyphen and four digits.
+isSku(text: string) -> bool = text.split("-") match
+  [letters, digits] -> spans(letters, 3, 'A', 'Z') and spans(digits, 4, '0', '9')
+  _ -> false
+
+impl FromParam for Sku
+  static parse(text: string) -> Option[Sku] = if isSku(text) then Some(Sku(text)) else None
+  static kind() -> string = "a stock-keeping code"
+
+impl ParamType for Sku
+  static paramSchema() -> ParamSchema = ParamSchema(
+    TextValue("^[A-Z]{3}-[0-9]{4}$", minLength = Some(8), maxLength = Some(8))
+  )
+
+// How many to list, from 1 to 100.
+data Limit(n: int)
+
+impl FromParam for Limit
+  static parse(text: string) -> Option[Limit] =
+    text.toIntOption().filter(n -> 1 <= n <= 100).map(n -> Limit(n))
+  static kind() -> string = "a number from 1 to 100"
+
+impl ParamType for Limit
+  static paramSchema() -> ParamSchema =
+    ParamSchema(IntegerValue(minimum = Some(1), maximum = Some(100)), "int32")
+
+data OrderPage(sort: Sort = Newest, sku: Option[Sku], limit: Option[Limit]) derives Query
+
+val orders = router
+  get("/members/:id/orders", (id: MemberId, p: OrderPage) -> s"orders of ${id.n}")
+
+// A type saying nothing of what it reads beyond being text.
+data Note(text: string)
+
+impl FromParam for Note
+  static parse(text: string) -> Option[Note] = Some(Note(text))
+  static kind() -> string = "a note"
+
+impl ParamType for Note
+
+data Noted(note: Option[Note], flag: Option[bool], ratio: Option[real]) derives Query
+
+data Negotiated(
+    @HeaderName("ACCEPT") accept: Option[string],
+    contentType: Option[string],
+    @HeaderName("authorization") auth: Option[string],
+    ifMatch: Option[string],
+) derives Headers
+
+// The parameters of the first operation of the document of `r`'s only path.
+private parametersOf(r: Router) -> string
+  val paths = made(openapi.document(r, Info("Users", "1.0.0")))("paths")
+  paths(paths.keys(0))("get")("parameters").pretty()
 
 // The JSON `text` is, trapping where it is not JSON.
 private parsed(text: string) -> json.Json = json.parse(text) match
@@ -249,3 +350,84 @@ openapiProblems()
   assertEq(openapi.served(clashing, Info("Users", "1.0.0")).err.get, refused.err.get)
   // turbine serves both routes, since their methods differ.
   assertEq(problemsOf(clashing), "compiles")
+
+@test("the openapi page's header parameters: one, named in lower case, Authorization left out")
+openapiHeaders()
+  assertEq(
+    parametersOf(account),
+    parsed(
+      """
+      [{"name": "x-request-id", "in": "header", "required": false, "schema": {"type": "string"}}]"""
+    ).pretty(),
+  )
+
+@test("Accept, Content-Type and Authorization are left out in any case; any other header is in")
+openapiHeadersLeftOut()
+  assertEq(
+    parametersOf(router().get("/n", (n: Negotiated) -> "n")),
+    parsed(
+      """
+      [{"name": "if-match", "in": "header", "required": false, "schema": {"type": "string"}}]"""
+    ).pretty(),
+  )
+
+@test(
+  "the openapi page's parameter schemas: bounds, a format, a description, an enum, a pattern and lengths"
+)
+openapiParameterSchemas()
+  assertEq(
+    parametersOf(orders),
+    parsed(
+      """
+      [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {"type": "integer", "minimum": 1, "format": "int64", "description": "A member's number"}
+        },
+        {
+          "name": "sort",
+          "in": "query",
+          "required": false,
+          "schema": {"type": "string", "enum": ["newest", "oldest"]}
+        },
+        {
+          "name": "sku",
+          "in": "query",
+          "required": false,
+          "schema": {"type": "string", "pattern": "^[A-Z]{3}-[0-9]{4}$", "minLength": 8, "maxLength": 8}
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {"type": "integer", "minimum": 1, "maximum": 100, "format": "int32"}
+        }
+      ]"""
+    ).pretty(),
+  )
+
+@test("the openapi page's orders are served as their types read them")
+openapiOrdersServed()
+  val table = compiled(orders)
+  assertEq(got(table, "/members/7/orders?sku=ABC-1234&limit=100&sort=oldest"), "200 orders of 7")
+  assertEq(table.handle(ServerRequest("GET", "/members/0/orders")).status, 400)
+  assertEq(table.handle(ServerRequest("GET", "/members/7/orders?sku=abc-1234")).status, 400)
+  assertEq(table.handle(ServerRequest("GET", "/members/7/orders?sku=ABC-123")).status, 400)
+  assertEq(table.handle(ServerRequest("GET", "/members/7/orders?limit=101")).status, 400)
+  assertEq(table.handle(ServerRequest("GET", "/members/7/orders?sort=random")).status, 400)
+
+@test("a ParamType without a paramSchema is a string; a bool a boolean, a real a double number")
+openapiPlainSchemas()
+  assertEq(
+    parametersOf(router().get("/notes", (n: Noted) -> "n")),
+    parsed(
+      """
+      [
+        {"name": "note", "in": "query", "required": false, "schema": {"type": "string"}},
+        {"name": "flag", "in": "query", "required": false, "schema": {"type": "boolean"}},
+        {"name": "ratio", "in": "query", "required": false, "schema": {"type": "number", "format": "double"}}
+      ]"""
+    ).pretty(),
+  )

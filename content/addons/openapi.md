@@ -12,7 +12,7 @@ from [json-body](/addons/json-body/)'s `Json[T]` and its other reply types.
 
 ```hocon
 dependencies {
-  openapi { git = "github.com/turbineserver/openapi", version = "0.0.2" }
+  openapi { git = "github.com/turbineserver/openapi", version = "0.0.4" }
   json-body { git = "github.com/turbineserver/json-body", version = "0.0.8" }
   json { git = "github.com/avin-lang/json", version = "0.0.10" }
 }
@@ -147,15 +147,12 @@ val described = openapi.document(
 | pattern | its path, each `:name` and `*name` segment as `{name}`, [mount](/guide/mounting/) prefixes included |
 | method | the operation of its path; a method OpenAPI 3.1 has no operation for (any but `GET`, `PUT`, `POST`, `DELETE`, `OPTIONS`, `HEAD`, `PATCH`, `TRACE`) is left out |
 | `About` | the operation's `summary`, `description`, `tags` and `operationId` (its `name`), each left out where empty |
-| parameters | `path` parameters, always required, then `query` parameters, required where the type has no default and is no `Option`, each with its description |
+| parameters | `path` parameters, always required, then `query` and `header` parameters in the order the handler first reads them, required where the field has no default and is no `Option`, each with its description and [schema](#parameter-schemas) |
 | body | the `requestBody`, required, with a media type for each `Content` it reads, or `*/*` where it says none, such as a streamed body |
 | answers | the `responses`, by status |
 
-A parameter read as an `int` or a `long` is an `integer` of the format `int32` or `int64`, a `real` a
-`number` (`double`), a `bool` a `boolean` and a `Uuid` a `string` (`uuid`). Any other type, and a
-parameter nothing says the type of, as a raw handler's, is a `string`. A `*name` parameter's value may
-hold `/`, which an OpenAPI path parameter does not; the document says what turbine knows, and a reader
-takes `{name}` as the rest of the path.
+A `*name` parameter's value may hold `/`, which an OpenAPI path parameter does not; the document says
+what turbine knows, and a reader takes `{name}` as the rest of the path.
 
 **Responses.** A reply's status is its type's, so the document says it:
 
@@ -190,6 +187,159 @@ val stored = router
 ```
 
 The `PUT` of `stored` has one response, `default`, whose content is a `User`.
+
+## Header parameters
+
+A header a handler reads through a type that
+[`derives Headers`](/guide/typed-handlers/#headers) is a `header` parameter, named in lower case.
+OpenAPI 3.1 ignores a header parameter named `Accept`, `Content-Type` or `Authorization`, in any
+case, so the document leaves those three out: the media types of the request body and the responses
+say the first two, and the last belongs to a security scheme, which the document does not declare.
+
+```avin
+import dev.turbineserver.turbine.{HeaderName, Headers}
+
+data Client(
+    @HeaderName("X-Request-ID") requestId: Option[string],
+    authorization: string,
+) derives Headers
+
+val account = router
+  get("/me", (c: Client) -> c.authorization)
+```
+
+The handler reads both headers, and the operation's `parameters` are the one:
+
+```json
+[{"name": "x-request-id", "in": "header", "required": false, "schema": {"type": "string"}}]
+```
+
+## Parameter schemas
+
+A parameter's schema is what the type it is read as says of itself, turbine's
+[`ParamSchema`](/guide/describing/#what-a-parameter-may-be), written as a JSON Schema:
+
+| The type's value | The schema |
+|---|---|
+| `TextValue(pattern, minLength, maxLength)` | `"type": "string"`, with `pattern`, `minLength` and `maxLength` where given |
+| `IntegerValue(minimum, maximum)` | `"type": "integer"`, with `minimum` and `maximum` where given |
+| `RealValue(minimum, maximum)` | `"type": "number"`, with `minimum` and `maximum` where given; an infinity or a NaN is no bound |
+| `BoolValue` | `"type": "boolean"` |
+| `ChoiceValue(choices)` | `"type": "string"`, with the choices as its `enum` |
+
+The type's `format` and `description` are the schema's where it gives them; the description an
+`About` gives a parameter is the parameter's own. So an `int` is an `integer` of the format `int32`,
+a `long` of `int64`, a `real` a `number` (`double`), a `bool` a `boolean`, a `Uuid` a `string`
+(`uuid`), and an `Option` has the schema of what it holds. A type of your own says its schema as a
+[`ParamType`](/guide/typed-handlers/#parameter-types-of-your-own):
+
+```avin
+import avin.net.http.FromParam
+
+import dev.turbineserver.turbine.{
+  ChoiceValue, IntegerValue, ParamSchema, ParamType, PathParam, Query, TextValue
+}
+
+// A member's number, from 1.
+data MemberId(n: long) derives PathParam
+
+impl FromParam for MemberId
+  static parse(text: string) -> Option[MemberId] =
+    text.toLongOption().filter(n -> n >= 1).map(n -> MemberId(n))
+  static kind() -> string = "a member's number"
+
+impl ParamType for MemberId
+  static paramSchema() -> ParamSchema =
+    ParamSchema(IntegerValue(minimum = Some(1)), "int64", "A member's number")
+
+// The order to list a member's orders in.
+data Sort
+  Newest
+  Oldest
+
+impl FromParam for Sort
+  static parse(text: string) -> Option[Sort] = text match
+    "newest" -> Some(Newest)
+    "oldest" -> Some(Oldest)
+    _ -> None
+  static kind() -> string = "newest or oldest"
+
+impl ParamType for Sort
+  static paramSchema() -> ParamSchema = ParamSchema(ChoiceValue(["newest", "oldest"]))
+
+// A stock-keeping code: three capitals, a hyphen and four digits.
+data Sku(code: string)
+
+// Whether `text` is `n` characters, each from `low` to `high`.
+spans(text: string, n: int, low: char, high: char) -> bool =
+  text.charCount == n and text.forall(c -> low <= c <= high)
+
+// Whether `text` is three capitals, a hyphen and four digits.
+isSku(text: string) -> bool = text.split("-") match
+  [letters, digits] -> spans(letters, 3, 'A', 'Z') and spans(digits, 4, '0', '9')
+  _ -> false
+
+impl FromParam for Sku
+  static parse(text: string) -> Option[Sku] = if isSku(text) then Some(Sku(text)) else None
+  static kind() -> string = "a stock-keeping code"
+
+impl ParamType for Sku
+  static paramSchema() -> ParamSchema = ParamSchema(
+    TextValue("^[A-Z]{3}-[0-9]{4}$", minLength = Some(8), maxLength = Some(8))
+  )
+
+// How many to list, from 1 to 100.
+data Limit(n: int)
+
+impl FromParam for Limit
+  static parse(text: string) -> Option[Limit] =
+    text.toIntOption().filter(n -> 1 <= n <= 100).map(n -> Limit(n))
+  static kind() -> string = "a number from 1 to 100"
+
+impl ParamType for Limit
+  static paramSchema() -> ParamSchema =
+    ParamSchema(IntegerValue(minimum = Some(1), maximum = Some(100)), "int32")
+
+data OrderPage(sort: Sort = Newest, sku: Option[Sku], limit: Option[Limit]) derives Query
+
+val orders = router
+  get("/members/:id/orders", (id: MemberId, p: OrderPage) -> s"orders of ${id.n}")
+```
+
+The operation's `parameters` are:
+
+```json
+[
+  {
+    "name": "id",
+    "in": "path",
+    "required": true,
+    "schema": {"type": "integer", "minimum": 1, "format": "int64", "description": "A member's number"}
+  },
+  {
+    "name": "sort",
+    "in": "query",
+    "required": false,
+    "schema": {"type": "string", "enum": ["newest", "oldest"]}
+  },
+  {
+    "name": "sku",
+    "in": "query",
+    "required": false,
+    "schema": {"type": "string", "pattern": "^[A-Z]{3}-[0-9]{4}$", "minLength": 8, "maxLength": 8}
+  },
+  {
+    "name": "limit",
+    "in": "query",
+    "required": false,
+    "schema": {"type": "integer", "minimum": 1, "maximum": 100, "format": "int32"}
+  }
+]
+```
+
+A parameter nothing says the type of, as a raw handler's, is a `string`, since a parameter is text,
+and so is a `ParamType` that gives no `paramSchema`. A parameter read as several types whose schemas
+differ is all of them (`allOf`).
 
 ## Schemas
 
@@ -266,7 +416,8 @@ that cannot tell their paths apart.
 
 ## What it leaves out
 
-The parameters are those turbine describes, read from the path and the query: a header or a cookie a
-handler reads is not in the document. The errors a route may answer without saying so, such as the
+The parameters are those turbine describes, read from the path, the query and the headers, but for
+the three headers [above](#header-parameters); a cookie a handler reads is not in the document, and
+no security scheme is declared. The errors a route may answer without saying so, such as the
 `400` of a path parameter that does not read or json-body's `415`, are not described, nor is the
 `Location` a `Created` carries.

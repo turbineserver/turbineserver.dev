@@ -53,5 +53,5 @@ repliesBadValue()
 repliesMisfits()
   assertEq(
     problemsOf(misfits),
-    "the route GET `/users/:id/posts/:post` does not fit its handler: its pattern binds 2 parameters and its handler takes 3 from the path; the route GET `/users/:id` does not fit its handler: its handler does not read the parameter `id`",
+    "the route GET `/users/:id/posts/:post` does not fit its handler: its full pattern binds 2 parameters and its handler takes 3 from the path; the route GET `/users/:id` does not fit its handler: its handler does not read the parameter `id`",
   )

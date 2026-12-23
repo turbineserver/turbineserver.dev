@@ -37,7 +37,7 @@ Turbine gives the text back as written and checks none of it, so two routes may 
 
 ## A text for a parameter
 
-Each parameter can be described as well, in one of two ways. A field of a `Query` or `RouteData` type
+Each parameter can be described as well, in one of two ways. A field of a `Query`, `Headers` or `RouteData` type
 says what its parameter is with `@Describe`, for every route that reads the type. A route's `About`
 describes any of its parameters by name in `parameters`, which is the way for a handler that reads plain
 values such as `id: long`.
@@ -79,15 +79,22 @@ GET /people/:id (id: long - Their number) One person
 ```
 
 `parameters` lists each parameter once: those the full pattern binds, mount prefixes included, then
-those the handler reads from the query.
+those the handler reads from the query and the headers, in the order it first reads them.
 
 | Member | Meaning |
 |---|---|
-| `name` | The parameter's name, in the pattern or the query. |
-| `place` | `InPath`, `InRest` for a `*name` parameter, or `InQuery`. |
+| `name` | The parameter's name, in the pattern, the query or the headers. |
+| `place` | `InPath`, `InRest` for a `*name` parameter, `InQuery` or `InHeader`. |
 | `types` | The types it is read as: one as a rule, several where a handler reads it as different types, none where nothing reads it. |
-| `required` | Whether a request must give it. Only a query parameter with a default or of an `Option` type need not be given. |
+| `required` | Whether a request must give it. Only a query parameter or a header with a default or of an `Option` type need not be given. |
 | `description` | The text that describes it, empty where nothing does. |
+| `schemas` | What its text may be: the [`ParamSchema`](#what-a-parameter-may-be) of each type it is read as that gives one, each once. |
+
+A header's `name` is in lower case, the form HTTP/2 and HTTP/3 send, whatever case a `@HeaderName`
+wrote it in, so one header read by two types is one parameter; `About.parameters` names a header in
+any case. Every header a handler reads is listed, `Accept`, `Content-Type` and `Authorization`
+too; a writer of OpenAPI leaves those three out of its parameters, since its request body,
+responses and security schemes say them.
 
 An endpoint's `signature` says what a typed handler reads and answers besides. Its `body` is the body
 the handler reads, if it reads one, with whether it is `streamed`. Its `answers` are those the
@@ -96,6 +103,53 @@ result's type tells of: the `200` of a `string`, the `204` of a `unit`, the `404
 
 The errors turbine answers itself, such as the `400` for a parameter that does not read as its type,
 are not among the answers.
+
+## What a parameter may be
+
+A parameter is text, and each of its `schemas` is a `ParamSchema` saying which texts its type reads:
+a `value`, a `format` naming a well-known form of it, and a `description` of what any value of the
+type is. The value is one of five kinds:
+
+| Value | Texts it reads |
+|---|---|
+| `IntegerValue(minimum, maximum)` | A whole number, within the bounds that are given. `int` is `ParamSchema(IntegerValue(), "int32")`, and `long` the same with `"int64"`. |
+| `RealValue(minimum, maximum)` | A number, as `real` reads it, with the format `double`. |
+| `BoolValue` | `true` or `false`. |
+| `ChoiceValue(choices)` | Exactly one of a closed set of texts. |
+| `TextValue(pattern, minLength, maxLength)` | Text matching a regular expression, of a length within the bounds that are given. `string` is `ParamSchema(TextValue())`, any text, and `Uuid` the same with the format `uuid`. |
+
+```avin
+import dev.turbineserver.turbine.{
+  HeaderName, Headers, InHeader, InPath, InQuery, InRest, Place
+}
+
+data Listing(limit: int = 20, tag: Option[string]) derives Query
+
+data Tracing(@HeaderName("X-Request-Id") requestId: Option[string]) derives Headers
+
+val shelves = router
+  get("/shelves/:id/books", (id: long, l: Listing, t: Tracing) -> s"shelf $id")
+
+where(place: Place) -> string = place match
+  InPath -> "path"
+  InRest -> "rest of the path"
+  InQuery -> "query"
+  InHeader -> "header"
+
+val params = shelves.endpoints()(0).parameters
+val places = params.map(p -> s"${p.name} in the ${where(p.place)}")
+```
+
+`places` is `id in the path`, `limit in the query`, `tag in the query` and `x-request-id in the
+header`. The schemas of `id` are `[ParamSchema(IntegerValue(), "int64")]`, those of `limit`
+`[ParamSchema(IntegerValue(), "int32")]`, and those of `tag` and `x-request-id`
+`[ParamSchema(TextValue())]`: an `Option` reads what the type it holds reads, and that it may be
+left out is its `required`. A match on `Place` names all four places, the header's among them.
+
+A type of your own says what it reads by implementing `ParamType`, as
+[typed handlers](/guide/typed-handlers/#parameter-types-of-your-own) shows. A schema can start from
+another: `long.paramSchema() with {value = IntegerValue(minimum = Some(1))}` is a positive `int64`.
+The [openapi](/addons/openapi/#parameter-schemas) add-on renders each schema as a JSON Schema.
 
 ## Body types that describe themselves
 
@@ -150,7 +204,9 @@ The [json-body](/addons/json-body/#describing-routes) add-on's `Json[T]` is such
 replies each carry a JSON Schema of `T`. The [openapi](/addons/openapi/) add-on makes an OpenAPI
 document of a router from these descriptions.
 
-An input read from the path says the type its text is read as with `valueType`, and one that reads
-parameters by name lists them with `parameters`. All of these members have defaults: a type that gives
+An input written by hand says the type a path parameter's text is read as with `valueType` and what
+that text may be with `valueSchema`, and one that reads parameters by name lists them with
+`parameters`; a path input that derives `PathParam` gets the first two from its type. All of these
+members have defaults: a type that gives
 none is served all the same and says nothing of itself. They are asked only when a description is
 read, never while a request is served.

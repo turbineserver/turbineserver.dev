@@ -5,8 +5,9 @@ module tests.describing
 import avin.net.http.{Response, ServerRequest}
 
 import dev.turbineserver.turbine.{
-  About, Answer, Content, Describe, Endpoint, FromBody, get, Input, Parameter, post, Query, Reply,
-  router, Source, StatusError
+  About, Answer, Content, Describe, Endpoint, FromBody, get, HeaderName, Headers, InHeader, Input,
+  InPath, InQuery, InRest, IntegerValue, Parameter, ParamSchema, Place, post, Query, Reply, router,
+  Source, StatusError, TextValue,
 }
 
 import tests.{compiled, problemsOf}
@@ -36,6 +37,22 @@ line(e: Endpoint) -> string
   s"${e.method} ${e.pattern} (${e.parameters.map(described).mkString("; ")}) $summary"
 
 val listing = people.endpoints().map(line).mkString("\n")
+
+data Listing(limit: int = 20, tag: Option[string]) derives Query
+
+data Tracing(@HeaderName("X-Request-Id") requestId: Option[string]) derives Headers
+
+val shelves = router
+  get("/shelves/:id/books", (id: long, l: Listing, t: Tracing) -> s"shelf $id")
+
+where(place: Place) -> string = place match
+  InPath -> "path"
+  InRest -> "rest of the path"
+  InQuery -> "query"
+  InHeader -> "header"
+
+val params = shelves.endpoints()(0).parameters
+val places = params.map(p -> s"${p.name} in the ${where(p.place)}")
 
 data Columns(names: Vector[string])
 
@@ -73,6 +90,46 @@ listed()
   val want = "GET /people (page: int, optional - The page to show; size: int, optional; sort: string) Everyone, a page at a time\nGET /people/:id (id: long - Their number) One person"
   assertEq(listing, want)
   assertEq(compiled(people).endpoints.map(line).mkString("\n"), want)
+
+@test("the page's shelves list a path, two query and a header parameter, in that order")
+shelfPlaces()
+  assertEq(
+    places,
+    [
+      "id in the path", "limit in the query", "tag in the query", "x-request-id in the header",
+    ],
+  )
+  assertEq(params.map(p -> p.required), [true, false, false, false])
+
+@test("the page's shelves give each parameter the schema of the type it is read as")
+shelfSchemas()
+  assertEq(params(0).schemas, [ParamSchema(IntegerValue(), "int64")])
+  assertEq(params(1).schemas, [ParamSchema(IntegerValue(), "int32")])
+  assertEq(params(2).schemas, [ParamSchema(TextValue())])
+  assertEq(params(3).schemas, [ParamSchema(TextValue())])
+
+@test("a schema can start from another")
+schemaFromAnother()
+  assertEq(
+    long.paramSchema() with {value = IntegerValue(minimum = Some(1))},
+    ParamSchema(IntegerValue(minimum = Some(1)), "int64"),
+  )
+
+@test("a header is named in lower case, and About.parameters names it in any case")
+headerNamedInAnyCase()
+  val r = router().get(
+    "/traced",
+    (t: Tracing) -> "x",
+    about = About("Traced", parameters = {"X-REQUEST-ID": "The caller's id"}),
+  )
+  val p = r.endpoints()(0).parameters(0)
+  assertEq((p.name, p.description), ("x-request-id", "The caller's id"))
+  assert(r.compile().isOk)
+
+@test("one header read by two types is one parameter")
+headerReadTwice()
+  val r = router().get("/twice", (a: Tracing, b: Tracing) -> "x")
+  assertEq(r.endpoints()(0).parameters.map(p -> p.name), ["x-request-id"])
 
 @test("a name in About.parameters that is no parameter of the route does not compile")
 unknownDescribed()

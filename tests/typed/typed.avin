@@ -2,13 +2,14 @@ module tests.typed
 
 // The typed-handlers page's examples: path inputs by position beside a raw route, the request as
 // an input, `PathRest`, query types and a body input.
-import avin.net.http.{Response, ServerRequest}
+import avin.net.http.{FromParam, Response, ServerRequest}
 
 import dev.turbineserver.turbine.{
-  FromBody, get, Input, PathRest, post, Query, router, Source, StatusError
+  ChoiceValue, FromBody, get, HeaderName, Headers, Input, IntegerValue, ParamSchema, ParamType,
+  PathParam, PathRest, post, Query, router, Source, StatusError,
 }
 
-import tests.{compiled, got, sent}
+import tests.{asked, compiled, got, problemsOf, sent}
 
 val notes = router
   get("/health", () -> "ok")
@@ -37,6 +38,15 @@ val catalogue = router
   get("/books", (p: Page) -> s"page ${p.page}, ${p.size} a page")
   get("/search", (q: Search) -> s"${q.term} by ${q.author.getOrElse("anyone")}, at most ${q.limit}")
 
+data Caller(
+    apiKey: string,
+    @HeaderName("X-B3-TraceId") trace: Option[string],
+    maxForwards: int = 10,
+) derives Headers
+
+val callers = router
+  get("/me", (c: Caller) -> s"${c.apiKey} ${c.trace.getOrElse("-")} ${c.maxForwards}")
+
 data Plain(text: string)
 
 isPlain(r: ServerRequest) -> bool
@@ -50,6 +60,56 @@ impl Input for Plain
 
 val memos = router
   post("/memos/:id", (id: long, memo: Plain) -> s"memo $id: ${memo.text}")
+
+// A member's number, from 1.
+data MemberId(n: long) derives PathParam
+
+impl FromParam for MemberId
+  static parse(text: string) -> Option[MemberId] =
+    text.toLongOption().filter(n -> n >= 1).map(n -> MemberId(n))
+  static kind() -> string = "a member's number"
+
+impl ParamType for MemberId
+  static paramSchema() -> ParamSchema =
+    ParamSchema(IntegerValue(minimum = Some(1)), "int64", "A member's number")
+
+// The order to list members in.
+data MemberOrder
+  Newest
+  Oldest
+
+impl FromParam for MemberOrder
+  static parse(text: string) -> Option[MemberOrder] = text match
+    "newest" -> Some(Newest)
+    "oldest" -> Some(Oldest)
+    _ -> None
+  static kind() -> string = "newest or oldest"
+
+impl ParamType for MemberOrder
+  static paramSchema() -> ParamSchema = ParamSchema(ChoiceValue(["newest", "oldest"]))
+
+data MemberPage(order: MemberOrder = Newest, after: Option[MemberId], limit: int = 20) derives Query
+
+data Acting(onBehalfOf: Option[MemberId]) derives Headers
+
+val members = router
+  get("/members", (p: MemberPage, a: Acting) -> s"members by ${p.order}")
+  get("/members/:id", (id: MemberId) -> s"member ${id.n}")
+
+// A type that says nothing of what it reads beyond being text.
+data Note(text: string)
+
+impl FromParam for Note
+  static parse(text: string) -> Option[Note] = Some(Note(text))
+  static kind() -> string = "a note"
+
+impl ParamType for Note
+
+data Noted(note: Option[Note]) derives Query
+
+data Framing(contentLength: long) derives Headers
+
+data Spaced(@HeaderName("Not A Header") odd: Option[string]) derives Headers
 
 @test("the typed-handlers page's notes: positions by type, a raw route beside them, a 400")
 typedNotes()
@@ -98,6 +158,101 @@ typedQuery()
   assertEq(got(table, "/search?term=dune&author=herbert"), "200 dune by herbert, at most 10")
   assertEq(table.handle(ServerRequest("GET", "/search")).status, 400)
   assertEq(table.handle(ServerRequest("GET", "/books?page=three")).status, 400)
+
+@test("the typed-handlers page's headers type: a renamed field, an absent option, a default")
+typedHeaders()
+  val table = compiled(callers)
+  assertEq(
+    asked(table, "GET", "/me", [("API-Key", "k1"), ("x-b3-traceid", "t9")]).text.trim,
+    "k1 t9 10",
+  )
+  assertEq(asked(table, "GET", "/me", [("api-key", "k1")]).text.trim, "k1 - 10")
+  assertEq(
+    asked(table, "GET", "/me", [("Api-Key", "k1"), ("Max-Forwards", "3")]).text.trim,
+    "k1 - 3",
+  )
+
+@test("the typed-handlers page's headers type: a missing header and a bad value are each a 400")
+typedHeadersRefused()
+  val table = compiled(callers)
+  val missing = asked(table, "GET", "/me", [])
+  assertEq(s"${missing.status} ${missing.text.trim}", "400 the header `api-key` is missing")
+  val bad = asked(table, "GET", "/me", [("API-Key", "k1"), ("Max-Forwards", "many")])
+  assertEq(
+    s"${bad.status} ${bad.text.trim}",
+    "400 the header `max-forwards` is `many`, which is not an int",
+  )
+
+@test("a header given twice is read as its values joined, so an int header given twice is a 400")
+typedHeadersRepeated()
+  val table = compiled(callers)
+  assertEq(
+    asked(table, "GET", "/me", [("API-Key", "k1"), ("API-Key", "k2")]).text.trim,
+    "k1, k2 - 10",
+  )
+  assertEq(
+    asked(
+      table,
+      "GET",
+      "/me",
+      [("API-Key", "k1"), ("Max-Forwards", "3"), ("Max-Forwards", "4")],
+    ).status,
+    400,
+  )
+
+@test("a headers field reading a header of the server's is refused by compile")
+typedHeaderOfTheServer()
+  assertEq(
+    problemsOf(router().get("/framed", (f: Framing) -> s"${f.contentLength}")),
+    "the route GET `/framed` does not fit its handler: the field `contentLength` of `Framing` reads the header `content-length`, which frames the message or manages the connection and is the server's",
+  )
+
+@test("a headers field naming no header name is refused by compile")
+typedNotAHeaderName()
+  assertEq(
+    problemsOf(router().get("/odd", (s: Spaced) -> "odd")),
+    "the route GET `/odd` does not fit its handler: the field `odd` of `Spaced` reads `Not A Header`, which is not a header name",
+  )
+
+@test("the typed-handlers page's own types: a path input, a query choice and a header")
+typedOwnTypes()
+  val table = compiled(members)
+  assertEq(got(table, "/members/7"), "200 member 7")
+  assertEq(got(table, "/members"), "200 members by Newest")
+  assertEq(got(table, "/members?order=oldest&after=3"), "200 members by Oldest")
+  assertEq(asked(table, "GET", "/members", [("On-Behalf-Of", "4")]).status, 200)
+
+@test("the typed-handlers page's own types: a text each does not read is a 400")
+typedOwnTypesRefused()
+  val table = compiled(members)
+  assertEq(
+    got(table, "/members/0"),
+    "400 the route parameter `id` is `0`, which is not a member's number",
+  )
+  assertEq(
+    got(table, "/members/x"),
+    "400 the route parameter `id` is `x`, which is not a member's number",
+  )
+  assertEq(table.handle(ServerRequest("GET", "/members?order=random")).status, 400)
+  assertEq(table.handle(ServerRequest("GET", "/members?after=0")).status, 400)
+  assertEq(asked(table, "GET", "/members", [("On-Behalf-Of", "0")]).status, 400)
+
+@test("an own path type reads its own parameter wherever its router is mounted")
+typedOwnTypeMounted()
+  val table = compiled(router().mount("/clubs/:club", members))
+  assertEq(got(table, "/clubs/chess/members/7"), "200 member 7")
+  assertEq(
+    got(table, "/clubs/chess/members/0"),
+    "400 the route parameter `id` is `0`, which is not a member's number",
+  )
+
+@test("a ParamType with nothing to say still reads its parameter")
+typedBareParamType()
+  val table = compiled(
+    router().get("/notes", (n: Noted) -> n.note.map(x -> x.text).getOrElse("none"))
+  )
+  assertEq(got(table, "/notes?note=hi"), "200 hi")
+  assertEq(got(table, "/notes"), "200 none")
 
 @test("the typed-handlers page's body input: read where its type fits, 415 otherwise")
 typedBody()
