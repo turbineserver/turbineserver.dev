@@ -19,8 +19,8 @@ dependencies {
   proxy { git = "github.com/turbineserver/proxy", version = "0.0.5" }
   health { git = "github.com/turbineserver/health", version = "0.0.5" }
   access-log { git = "github.com/turbineserver/access-log", version = "0.0.4" }
-  rate-limit { git = "github.com/turbineserver/rate-limit", version = "0.0.3" }
-  config { git = "github.com/avin-lang/config", version = "0.0.1" }
+  rate-limit { git = "github.com/turbineserver/rate-limit", version = "0.0.4" }
+  config { git = "github.com/avin-lang/config", version = "0.0.2" }
 }
 ```
 
