@@ -1,0 +1,251 @@
+module tests.openapi
+
+// The openapi page's examples, verbatim: a router's document and its paths, the served document and
+// the handler alone, info and servers, the statuses of the reply types, a type read and written as two
+// components, one host's document, and the problems. The page's types are of the module `app`, and
+// these of `tests.openapi`, so the components here are named `tests.openapi.User` where the page's
+// are `app.User`.
+import avin.net.http.ServerRequest
+import dev.avinlang.json
+import dev.avinlang.json.{JsonDecoder, JsonEncoder}
+import dev.turbineserver.json_body.{Accepted, Created, Json, JsonStatus}
+import dev.turbineserver.openapi
+import dev.turbineserver.openapi.{DuplicateOperationId, Info, OpenApiError, Server, TemplateClash}
+import dev.turbineserver.turbine.{About, delete, get, host, mount, post, put, router}
+import dev.turbineserver.turbine.testing.TestClient
+import tests.{compiled, got, problemsOf}
+
+data NewUser(name: string, email: string) derives JsonDecoder
+
+data User(id: long, name: string) derives JsonEncoder
+
+val api = router
+  post("/users", (u: Json[NewUser]) -> Created(User(1, u.value.name)), about = "Sign up")
+  get(
+    "/users/:id",
+    (id: long) -> if id == 1 then Some(Json(User(id, "Ada"))) else None,
+    about = About(
+      "One user",
+      tags = ["users"],
+      name = "findUser",
+      parameters = {"id": "Their number"},
+    ),
+  )
+
+val doc = openapi.document(api, Info("Users", "1.0.0"))
+
+val app = openapi.served(api, Info("Users", "1.0.0"), at = "/openapi.json")
+
+val docs = router
+  get("/api.json", openapi.handler(doc.ok.get))
+  mount("/v1", api)
+
+val described = openapi.document(
+  api,
+  Info("Users", "1.0.0", description = "Everyone who signed up"),
+  servers = [Server("https://api.example.com", "Production")],
+)
+
+val stored = router
+  put(
+    "/users/:id",
+    (id: long, u: Json[NewUser]) -> JsonStatus(
+      User(id, u.value.name),
+      if id <= 100 then 200 else 201,
+    ),
+  )
+
+data Profile(name: string, bio: Option[string]) derives JsonDecoder, JsonEncoder
+
+val profiles = router
+  put("/profile", (p: Json[Profile]) -> p)
+
+val sites = router
+  get("/", () -> "home")
+  host("api.example.com", api)
+
+val apiDoc = openapi.document(sites, Info("Users", "1.0.0"), host = Some("api.example.com"))
+
+val clashing = router
+  get("/users/:id", (id: long) -> "one", about = About("One user", name = "user"))
+  delete("/users/:name", (name: string) -> (), about = About("Remove a user", name = "user"))
+
+val refused = openapi.document(clashing, Info("Users", "1.0.0"))
+
+// The JSON `text` is, trapping where it is not JSON.
+private parsed(text: string) -> json.Json = json.parse(text) match
+  Ok(v) -> v
+  Err(e) -> fail(s"not JSON: $e")
+
+// The document `d` is, trapping where there is none.
+private made(d: Result[json.Json, Vector[OpenApiError]]) -> json.Json = d match
+  Ok(v) -> v
+  Err(problems) -> fail(s"no document: ${problems.map(p -> p.message).mkString("; ")}")
+
+@test("the openapi page's paths are the document's, fragment for fragment")
+openapiPaths()
+  val d = made(doc)
+  assertEq(
+    d("paths").pretty(),
+    parsed(
+      """
+      {
+        "/users": {
+          "post": {
+            "summary": "Sign up",
+            "requestBody": {
+              "content": {"application/json": {"schema": {"$ref": "#/components/schemas/tests.openapi.NewUser"}}},
+              "required": true
+            },
+            "responses": {
+              "201": {
+                "description": "Created",
+                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/tests.openapi.User"}}}
+              }
+            }
+          }
+        },
+        "/users/{id}": {
+          "get": {
+            "tags": ["users"],
+            "summary": "One user",
+            "operationId": "findUser",
+            "parameters": [
+              {
+                "name": "id",
+                "in": "path",
+                "description": "Their number",
+                "required": true,
+                "schema": {"type": "integer", "format": "int64"}
+              }
+            ],
+            "responses": {
+              "200": {
+                "description": "OK",
+                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/tests.openapi.User"}}}
+              },
+              "404": {"description": "Not Found"}
+            }
+          }
+        }
+      }"""
+    ).pretty(),
+  )
+  assertEq(d("components")("schemas").keys, ["tests.openapi.NewUser", "tests.openapi.User"])
+  assertEq(d("openapi").render, "\"3.1.1\"")
+  assertEq(d("info").render, "{\"title\":\"Users\",\"version\":\"1.0.0\"}")
+  assert(not d.keys.contains("servers"))
+
+@test("the openapi page's served router answers its document, and leaves its own route out")
+openapiServed()
+  val response = TestClient(compiled(app.ok.get)).get("/openapi.json")
+  assertEq(response.status, 200)
+  assertEq(response.header("Content-Type"), Some("application/json"))
+  assertEq(parsed(response.text), made(doc))
+  assert(not made(doc)("paths").keys.contains("/openapi.json"))
+
+@test("served takes its route's path from at, /openapi.json where not given")
+openapiServedAt()
+  val plain = compiled(openapi.served(api, Info("Users", "1.0.0")).ok.get)
+  assertEq(plain.handle(ServerRequest("GET", "/openapi.json")).status, 200)
+  val elsewhere = compiled(openapi.served(api, Info("Users", "1.0.0"), at = "/spec").ok.get)
+  assertEq(elsewhere.handle(ServerRequest("GET", "/spec")).status, 200)
+  assertEq(elsewhere.handle(ServerRequest("GET", "/openapi.json")).status, 404)
+
+@test("the openapi page's handler answers the document it was made with, where it is placed")
+openapiHandler()
+  val table = compiled(docs)
+  val response = TestClient(table).get("/api.json")
+  assertEq(response.header("Content-Type"), Some("application/json"))
+  assertEq(parsed(response.text), made(doc))
+  assertEq(got(table, "/v1/users/1"), "200 {\"id\":1,\"name\":\"Ada\"}")
+
+@test("a mounted router's document has the mount prefix in its paths")
+openapiMounted()
+  assertEq(
+    made(openapi.document(docs, Info("Users", "1.0.0")))("paths").keys,
+    ["/api.json", "/v1/users", "/v1/users/{id}"],
+  )
+
+@test("the openapi page's info and servers")
+openapiInfo()
+  val d = made(described)
+  assertEq(
+    d("info").render,
+    "{\"title\":\"Users\",\"description\":\"Everyone who signed up\",\"version\":\"1.0.0\"}",
+  )
+  assertEq(
+    d("servers").render,
+    "[{\"url\":\"https://api.example.com\",\"description\":\"Production\"}]",
+  )
+
+@test("the openapi page's JsonStatus reply is the default response, with its schema")
+openapiDefault()
+  val responses = made(openapi.document(stored, Info("Users", "1.0.0")))("paths")("/users/{id}")(
+    "put"
+  )("responses")
+  assertEq(
+    responses.pretty(),
+    parsed(
+      """
+      {
+        "default": {
+          "description": "The reply",
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/tests.openapi.User"}}}
+        }
+      }"""
+    ).pretty(),
+  )
+
+@test("the openapi page's status table: Accepted 202, unit 204, a string 200")
+openapiStatuses()
+  val statuses = router
+    post("/jobs", () -> Accepted(User(1, "job")))
+    delete("/jobs/:id", (id: long) -> ())
+    get("/hello", () -> "hi")
+  val paths = made(openapi.document(statuses, Info("Jobs", "1.0.0")))("paths")
+  assertEq(paths("/jobs")("post")("responses").keys, ["202"])
+  assertEq(paths("/jobs/{id}")("delete")("responses").keys, ["204"])
+  assertEq(paths("/hello")("get")("responses").keys, ["200"])
+
+@test("the openapi page's type read and written is two components, each side referring to its own")
+openapiInputOutput()
+  val d = made(openapi.document(profiles, Info("Profiles", "1.0.0")))
+  assertEq(
+    d("components")("schemas").keys,
+    ["tests.openapi.Profile-Input", "tests.openapi.Profile-Output"],
+  )
+  val operation = d("paths")("/profile")("put")
+  assertEq(
+    operation("requestBody")("content")("application/json")("schema").render,
+    "{\"$ref\":\"#/components/schemas/tests.openapi.Profile-Input\"}",
+  )
+  assertEq(
+    operation("responses")("200")("content")("application/json")("schema").render,
+    "{\"$ref\":\"#/components/schemas/tests.openapi.Profile-Output\"}",
+  )
+
+@test("the openapi page's host document, and the document outside every host")
+openapiHosts()
+  assertEq(made(apiDoc)("paths").keys, ["/users", "/users/{id}"])
+  assertEq(made(openapi.document(sites, Info("Users", "1.0.0")))("paths").keys, ["/"])
+  assertEq(
+    made(openapi.document(sites, Info("Users", "1.0.0"), host = Some("API.example.com.")))(
+      "paths"
+    ).keys,
+    ["/users", "/users/{id}"],
+  )
+
+@test("the openapi page's problems: every one given, in order, with its message")
+openapiProblems()
+  assertEq(
+    refused.err.get,
+    [TemplateClash("/users/{id}", "/users/{name}"), DuplicateOperationId("user")],
+  )
+  assertEq(
+    refused.err.get(0).message,
+    "the paths `/users/{id}` and `/users/{name}` differ only in their parameters' names",
+  )
+  assertEq(openapi.served(clashing, Info("Users", "1.0.0")).err.get, refused.err.get)
+  // turbine serves both routes, since their methods differ.
+  assertEq(problemsOf(clashing), "compiles")

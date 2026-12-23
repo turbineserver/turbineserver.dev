@@ -147,7 +147,8 @@ Both are `Some(Columns(["player", "points"]))`. `value` finds a value by the exa
 as, and is `None` where the content carries none of that type.
 
 The [json-body](/addons/json-body/#describing-routes) add-on's `Json[T]` is such a type: its bodies and
-replies each carry a JSON Schema of `T`.
+replies each carry a JSON Schema of `T`. The [openapi](/addons/openapi/) add-on makes an OpenAPI
+document of a router from these descriptions.
 
 An input read from the path says the type its text is read as with `valueType`, and one that reads
 parameters by name lists them with `parameters`. All of these members have defaults: a type that gives

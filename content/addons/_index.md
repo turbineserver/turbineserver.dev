@@ -27,6 +27,7 @@ placed in.
 | [acme](/addons/acme/) | Certificates from Let's Encrypt, obtained and renewed by the server. | `lifecycle([certificates.redirects(), certificates])` |
 | [json-body](/addons/json-body/) | JSON request and response bodies for typed handlers. | `(u: Json[NewUser]) -> …` |
 | [problem-json](/addons/problem-json/) | Errors as `application/problem+json`, with types and invalid fields. | `errorFormat(problemErrors)` |
+| [openapi](/addons/openapi/) | The OpenAPI 3.1 document of a router's routes, and a route serving it. | `openapi.served(api, info)` |
 
 Each add-on's dependency line goes in the project's `avin.hocon` beside turbine's:
 
