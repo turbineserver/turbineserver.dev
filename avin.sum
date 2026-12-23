@@ -35,3 +35,5 @@ github.com/turbineserver/json-body v0.0.7 sha256:c04f9ca3c7678bb7cec54fbafaeda32
 github.com/turbineserver/problem-json v0.0.2 sha256:5c6a984d6b7436fafd2c0a1513afc2e8793a58583f96f7169208bd0b832d4a83
 github.com/avin-lang/config v0.0.2 sha256:fc4776b7f11fb31ae29a6fecf0d7c8504192296042e35a34766009103466851c
 github.com/avin-lang/hocon v0.0.2 sha256:eea8d5c0beb0c2ba1fa1279817bf8c4ef0729b1d40caa68477c57b9116ee5323
+github.com/turbineserver/json-body v0.0.8 sha256:bb3a8fd82b8f5bcc6b5a33706bbfc6d3b493630bad1d90f1cab2c4e8d10d94bf
+github.com/turbineserver/openapi v0.0.2 sha256:89faadd740157a7869fc0325b863204d96d657643b0d086bf1a4e15f1763dd39

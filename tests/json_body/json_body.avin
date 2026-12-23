@@ -1,12 +1,13 @@
 module tests.json_body
 
 // The json-body page's examples, verbatim: a body read and answered as JSON, the builder form, a
-// refused body answered before the handler, and an error side with its own status.
+// refused body answered before the handler, the reply types and their statuses, a reply type of a
+// program's own, and an error side with its own status.
 import avin.net.http.{Response, ServerRequest}
 import dev.avinlang.json.{JsonDecoder, JsonEncoder, JsonSchema}
-import dev.turbineserver.json_body.Json
+import dev.turbineserver.json_body.{Accepted, Created, Json, jsonAnswers, jsonReply, JsonStatus}
 import dev.turbineserver.problem_json.problemErrors
-import dev.turbineserver.turbine.{errorFormat, get, post, put, Reply, router, StatusError}
+import dev.turbineserver.turbine.{Answer, errorFormat, get, post, put, Reply, router, StatusError}
 import dev.turbineserver.json_body.testing.jsonOf
 import dev.turbineserver.turbine.testing.TestClient
 import tests.{compiled, got, sent}
@@ -16,28 +17,53 @@ data NewUser(name: string, email: string) derives JsonDecoder
 data User(id: long, name: string) derives JsonEncoder
 
 val api = router
-  post("/users", (u: Json[NewUser]) -> Json(User(1, u.value.name), status = 201))
+  post("/users", (u: Json[NewUser]) -> Created(User(1, u.value.name)))
   put("/users/:id", (id: long, u: Json[NewUser]) -> Json(User(id, u.value.name)))
   get("/users/:id", (id: long) -> Json(User(id, "someone")))
 
 val built = router()
-  .post("/users", (u: Json[NewUser]) -> Json(User(1, u.value.name), status = 201))
+  .post("/users", (u: Json[NewUser]) -> Created(User(1, u.value.name)))
+
+data Job(id: string, state: string) derives JsonEncoder
+
+val made = router
+  post(
+    "/accounts",
+    (u: Json[NewUser]) -> Created(User(2, u.value.name), location = Some("/users/2")),
+  )
+  post("/imports", () -> Accepted(Job("j1", "queued")))
+
+known(id: long) -> bool = id <= 100
+
+val stored = router
+  put(
+    "/users/:id",
+    (id: long, u: Json[NewUser]) -> JsonStatus(
+      User(id, u.value.name),
+      if known(id) then 200 else 201,
+    ),
+  )
+
+data Invalid(problems: Vector[string]) derives JsonEncoder
+
+impl Reply for Invalid
+  toReply() -> Result[Response, StatusError] = Ok(jsonReply(422, self))
+  static answers() -> Vector[Answer] = jsonAnswers[Invalid](Some(422))
 
 data Taken(name: string)
 
 impl Reply for Taken
   toReply() -> Result[Response, StatusError] = Ok(Response.text(409, s"$name is taken\n"))
 
-signUp(u: NewUser) -> Result[Json[User], Taken] =
-  if u.name == "root" then Err(Taken(u.name))
-  else Ok(Json(User(5, u.name), status = 201))
+signUp(u: NewUser) -> Result[Created[User], Taken] =
+  if u.name == "root" then Err(Taken(u.name)) else Ok(Created(User(5, u.name)))
 
 val signups = router
   post("/signups", (u: Json[NewUser]) -> signUp(u.value))
 
 val formatted = router
   errorFormat(problemErrors)
-  post("/users", (u: Json[NewUser]) -> Json(User(1, u.value.name), status = 201))
+  post("/users", (u: Json[NewUser]) -> Created(User(1, u.value.name)))
 
 val ada = "{\"name\": \"Ada\", \"email\": \"ada@example.com\"}"
 
@@ -69,6 +95,60 @@ jsonBodyRefusals()
   assert(sent(table, "POST", "/users", "application/json", "").startsWith("400 "))
   assert(sent(table, "POST", "/users", "application/json", "{\"name\": 1}").startsWith("400 "))
   assert(sent(table, "POST", "/users", "application/vnd.example+json", ada).startsWith("201 "))
+
+@test("the json-body page's Created carries its Location where given, and only there")
+jsonBodyCreatedLocation()
+  val table = compiled(made)
+  val withLocation = table.handle(
+    ServerRequest("POST", "/accounts", [("Content-Type", "application/json")], ada.utf8)
+  )
+  assertEq(withLocation.status, 201)
+  assertEq(withLocation.header("Location"), Some("/users/2"))
+  assertEq(withLocation.header("Content-Type"), Some("application/json"))
+  val without = compiled(api).handle(
+    ServerRequest("POST", "/users", [("Content-Type", "application/json")], ada.utf8)
+  )
+  assertEq(without.header("Location"), None)
+
+@test("the json-body page's Accepted answers 202 with its value")
+jsonBodyAccepted()
+  assertEq(got(compiled(made), "POST", "/imports"), "202 {\"id\":\"j1\",\"state\":\"queued\"}")
+
+@test("the json-body page's JsonStatus answers the status its value chooses")
+jsonBodyJsonStatus()
+  val table = compiled(stored)
+  assertEq(
+    sent(table, "PUT", "/users/7", "application/json", ada),
+    "200 {\"id\":7,\"name\":\"Ada\"}",
+  )
+  assertEq(
+    sent(table, "PUT", "/users/101", "application/json", ada),
+    "201 {\"id\":101,\"name\":\"Ada\"}",
+  )
+
+@test("the json-body page's reply types say their statuses to endpoints(), JsonStatus none")
+jsonBodyReplyStatuses()
+  val described = made.endpoints()
+  assertEq(
+    described.map(e -> e.signature.get.answers.map(a -> a.status)),
+    [[Some(201)], [Some(202)]],
+  )
+  assertEq(stored.endpoints()(0).signature.get.answers(0).status, None)
+  assertEq(
+    api.endpoints().map(e -> e.signature.get.answers(0).status),
+    [Some(201), Some(200), Some(200)],
+  )
+
+val invalids = router
+  post("/checks", () -> Invalid(["name is empty"]))
+
+@test("the json-body page's own reply type answers and describes its 422")
+jsonBodyOwnReply()
+  assertEq(got(compiled(invalids), "POST", "/checks"), "422 {\"problems\":[\"name is empty\"]}")
+  val answer = invalids.endpoints()(0).signature.get.answers(0)
+  assertEq(answer.status, Some(422))
+  assertEq(answer.content.get.contentType, "application/json")
+  assert(answer.content.get.value[JsonSchema]().get.toJson().render.contains("problems"))
 
 @test("the json-body page's error side carries its own status")
 jsonBodySignups()
@@ -117,24 +197,24 @@ jsonBodyFormattedRefusals()
 
 data Signup(name: string, email: string) derives JsonEncoder
 
-data Created(id: long, name: string) derives JsonDecoder
+data Account(id: long, name: string) derives JsonDecoder
 
 val client = TestClient(api.compile().ok.get)
 val response = client.request("POST", "/users").withJson(Signup("Ada", "ada@example.com")).send()
-val created = jsonOf[Created](response)
+val account = jsonOf[Account](response)
 
 @test("the json-body page's testing example sends a value and reads the reply as a type")
 jsonBodyTesting()
-  assertEq(created.ok.get, Created(1, "Ada"))
+  assertEq(account.ok.get, Account(1, "Ada"))
 
 val create = api.endpoints().find(e -> e.method == "POST").get.signature.get
 val reads = create.body.get.contents(0).value[JsonSchema]().get
 val writes = create.answers(0).content.get.value[JsonSchema]().get
 
-@test("the json-body page's description carries the type and a schema, both ways")
+@test("the json-body page's description carries the type, the status and a schema, both ways")
 jsonBodyDescribed()
   assertEq(create.body.get.contents(0).contentType, "application/json")
-  assertEq(create.answers(0).status, None)
+  assertEq(create.answers(0).status, Some(201))
   assert(reads.toJson().render.contains("NewUser"))
   assert(reads.toJson().render.contains("email"))
   assert(writes.toJson().render.contains("User"))
@@ -143,7 +223,7 @@ jsonBodyDescribed()
 @test("jsonOf refuses a reply that is not JSON, and one that is not the type")
 jsonBodyTestingRefusals()
   val plain = client.get("/nowhere")
-  assert(jsonOf[Created](plain).isErr)
-  assert(jsonOf[Created](Response.text(200, "hi")).isErr)
-  assert(jsonOf[Created](Response.json(200, "{\"id\":\"x\"}")).isErr)
-  assert(jsonOf[Created](Response.json(200, "")).isErr)
+  assert(jsonOf[Account](plain).isErr)
+  assert(jsonOf[Account](Response.text(200, "hi")).isErr)
+  assert(jsonOf[Account](Response.json(200, "{\"id\":\"x\"}")).isErr)
+  assert(jsonOf[Account](Response.json(200, "")).isErr)

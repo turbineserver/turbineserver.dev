@@ -7,11 +7,12 @@ weight: 8
 A handler parameter of type `Json[T]` is read from the request's body, decoded by the
 [json](https://github.com/avin-lang/json) package's derived decoder for `T`; a handler answering a
 `Json[T]` answers with `T` encoded as JSON. A body that cannot be read as a `T` is answered `415` or
-`400` before the handler runs, never a trap.
+`400` before the handler runs, never a trap. `Created[T]` and `Accepted[T]` answer the same way with
+the statuses `201` and `202`.
 
 ```hocon
 dependencies {
-  json-body { git = "github.com/turbineserver/json-body", version = "0.0.7" }
+  json-body { git = "github.com/turbineserver/json-body", version = "0.0.8" }
   json { git = "github.com/avin-lang/json", version = "0.0.10" }
 }
 ```
@@ -24,7 +25,7 @@ Source: [github.com/turbineserver/json-body](https://github.com/turbineserver/js
 
 ```avin
 import dev.avinlang.json.{JsonDecoder, JsonEncoder}
-import dev.turbineserver.json_body.Json
+import dev.turbineserver.json_body.{Created, Json}
 import dev.turbineserver.turbine.{get, post, put, router}
 
 data NewUser(name: string, email: string) derives JsonDecoder
@@ -32,7 +33,7 @@ data NewUser(name: string, email: string) derives JsonDecoder
 data User(id: long, name: string) derives JsonEncoder
 
 val api = router
-  post("/users", (u: Json[NewUser]) -> Json(User(1, u.value.name), status = 201))
+  post("/users", (u: Json[NewUser]) -> Created(User(1, u.value.name)))
   put("/users/:id", (id: long, u: Json[NewUser]) -> Json(User(id, u.value.name)))
   get("/users/:id", (id: long) -> Json(User(id, "someone")))
 ```
@@ -45,7 +46,7 @@ The builder form takes the same handlers:
 
 ```avin
 val built = router()
-  .post("/users", (u: Json[NewUser]) -> Json(User(1, u.value.name), status = 201))
+  .post("/users", (u: Json[NewUser]) -> Created(User(1, u.value.name)))
 ```
 
 ## Reading a body
@@ -82,10 +83,10 @@ import dev.turbineserver.turbine.errorFormat
 
 val formatted = router
   errorFormat(problemErrors)
-  post("/users", (u: Json[NewUser]) -> Json(User(1, u.value.name), status = 201))
+  post("/users", (u: Json[NewUser]) -> Created(User(1, u.value.name)))
 ```
 
-A `Json[T]` reply is not an error and no format touches it.
+A JSON reply is not an error and no format touches it.
 
 Fields are read in any order, and a key no field has is skipped; a field absent from the body takes
 its default, or `None` for an `Option`. A body larger than the server's `maxBodyBytes` is answered
@@ -93,26 +94,86 @@ its default, or `None` for an `Option`. A body larger than the server's `maxBody
 
 ## Replies
 
-`Json[T]` is a reply wherever `T` has a `JsonEncoder`: `value` encoded as compact JSON, of the type
-`application/json`, with the status `200`. JSON has no charset parameter; it is always UTF-8. **Another status** is the `status` field:
-`Json(user, status = 201)`. `jsonReply(status, value)` is the same response for a handler that
-answers a `Response`.
+A JSON reply is its `value` encoded as compact JSON, of the type `application/json`, wherever `T` has
+a `JsonEncoder`. JSON has no charset parameter; it is always UTF-8. **Its status is its type's**, so a
+route's [description](#describing-routes) says which status it answers:
 
-A `Result[Json[T], E]` answers with whichever side it holds, an error type with its own `Reply`
-carrying its own status:
+| The handler answers | Its status | Its description says |
+|---|---|---|
+| `Json(value)` | `200` | `200` |
+| `Created(value)`, `Created(value, location = Some(uri))` | `201`, with `Location: uri` where given | `201` |
+| `Accepted(value)` | `202` | `202` |
+| `JsonStatus(value, status)` | `status` | no status, since the value chooses it |
+
+A `Json` read from a request answers as itself, so a handler may answer the value it was given.
+`Created`'s `location` names the resource made, as a `201` should; a relative reference such as
+`/users/2` is the client's to resolve against the request's URI. `Accepted` says the request is taken
+and its work not yet done, its value typically saying where to look for the outcome.
+
+```avin
+import dev.turbineserver.json_body.Accepted
+
+data Job(id: string, state: string) derives JsonEncoder
+
+val made = router
+  post(
+    "/accounts",
+    (u: Json[NewUser]) -> Created(User(2, u.value.name), location = Some("/users/2")),
+  )
+  post("/imports", () -> Accepted(Job("j1", "queued")))
+```
+
+A `POST /accounts` is answered `201` with `Location: /users/2`, and a `POST /imports` `202` with
+`{"id":"j1","state":"queued"}`.
+
+**A status the value chooses**, such as a `PUT` that answers `201` where it made the resource and
+`200` where it replaced one, is a `JsonStatus`:
+
+```avin
+import dev.turbineserver.json_body.JsonStatus
+
+known(id: long) -> bool = id <= 100
+
+val stored = router
+  put(
+    "/users/:id",
+    (id: long, u: Json[NewUser]) -> JsonStatus(
+      User(id, u.value.name),
+      if known(id) then 200 else 201,
+    ),
+  )
+```
+
+Its description still gives the body's schema, but no status, so prefer a reply type whose status is
+fixed wherever one fits. `jsonReply(status, value)` is the same response as a `JsonStatus`, for a
+handler that answers a `Response`.
+
+**A status of a program's own** is a reply type of its own: `jsonReply` makes its response and
+`jsonAnswers[T](status)` its description, here a `422` carrying the problems found:
 
 ```avin
 import avin.net.http.Response
-import dev.turbineserver.turbine.{Reply, StatusError}
+import dev.turbineserver.json_body.{jsonAnswers, jsonReply}
+import dev.turbineserver.turbine.{Answer, Reply, StatusError}
 
+data Invalid(problems: Vector[string]) derives JsonEncoder
+
+impl Reply for Invalid
+  toReply() -> Result[Response, StatusError] = Ok(jsonReply(422, self))
+  static answers() -> Vector[Answer] = jsonAnswers[Invalid](Some(422))
+```
+
+A `Result[Created[T], E]` answers with whichever side it holds, an error type with its own `Reply`
+carrying its own status:
+
+```avin
 data Taken(name: string)
 
 impl Reply for Taken
   toReply() -> Result[Response, StatusError] = Ok(Response.text(409, s"$name is taken\n"))
 
-signUp(u: NewUser) -> Result[Json[User], Taken] =
-  if u.name == "root" then Err(Taken(u.name))
-  else Ok(Json(User(5, u.name), status = 201))
+signUp(u: NewUser) -> Result[Created[User], Taken] =
+  if u.name == "root" then Err(Taken(u.name)) else Ok(Created(User(5, u.name)))
 
 val signups = router
   post("/signups", (u: Json[NewUser]) -> signUp(u.value))
@@ -128,12 +189,14 @@ response.
 ## Describing routes
 
 `Json[T]` tells turbine's [`endpoints()`](/guide/describing/#reading-the-descriptions) what it reads
-and what it answers, for a program that writes the routes' documentation or an OpenAPI document. A
-`Json[T]` body is one `Content` of the type `application/json`, and a `Json[T]` reply is one `Answer`
-of that type. Each carries the json package's `JsonSchema` of `T`: the decoder's for a body, whose
-objects may hold keys no field has and whose `Option` fields may be absent, and the encoder's for a
-reply, which writes every field, `None` as `null` unless the field is marked `@JsonOmitNone`. The
-answer has no status, since a reply's status is its value's and not its type's.
+and what it answers, for a program that writes the routes' documentation or an OpenAPI document, as
+the [openapi](/addons/openapi/) add-on does. A `Json[T]` body is one `Content` of the type
+`application/json`, and a JSON reply is one `Answer` of that type with its type's status: `200` for a
+`Json[T]`, `201` for a `Created[T]`, `202` for an `Accepted[T]`, and none for a `JsonStatus[T]`,
+whose status is its value's. Each carries the json package's `JsonSchema` of `T`: the decoder's for a
+body, whose objects may hold keys no field has and whose `Option` fields may be absent, and the
+encoder's for a reply, which writes every field, `None` as `null` unless the field is marked
+`@JsonOmitNone`. The `Location` a `Created` may carry is not described.
 
 ```avin
 import dev.avinlang.json.JsonSchema
@@ -143,11 +206,12 @@ val reads = create.body.get.contents(0).value[JsonSchema]().get
 val writes = create.answers(0).content.get.value[JsonSchema]().get
 ```
 
-`reads.toJson()` is the JSON Schema (draft 2020-12) of a `NewUser` body, and `writes.toJson()` that
-of the `User` answered. Each type is a named definition, so a nested type is referred to and a
-recursive one ends at a reference to itself; a key renamed with `@JsonKey` is under its JSON name.
-`requestContent[T]()` and `replyContent[T]()`, of the module `dev.turbineserver.json_body`, are the
-two `Content`s, for an input or a reply of a program's own that reads or answers JSON.
+`create.answers(0).status` is `Some(201)`, `reads.toJson()` the JSON Schema (draft 2020-12) of a
+`NewUser` body, and `writes.toJson()` that of the `User` answered. Each type is a named definition, so
+a nested type is referred to and a recursive one ends at a reference to itself; a key renamed with
+`@JsonKey` is under its JSON name. `requestContent[T]()` and `replyContent[T]()`, of the module
+`dev.turbineserver.json_body`, are the two `Content`s, for an input or a reply of a program's own that
+reads or answers JSON, and `jsonAnswers[T](status)` a reply's whole description.
 
 The `415` and `400` a body is refused with are not described: like the `400` of a path parameter that
 does not read, they are errors any route reading a body may answer, and the description leaves them
@@ -169,11 +233,11 @@ import dev.turbineserver.turbine.testing.TestClient
 
 data Signup(name: string, email: string) derives JsonEncoder
 
-data Created(id: long, name: string) derives JsonDecoder
+data Account(id: long, name: string) derives JsonDecoder
 
 val client = TestClient(api.compile().ok.get)
 val response = client.request("POST", "/users").withJson(Signup("Ada", "ada@example.com")).send()
-val created = jsonOf[Created](response)
+val account = jsonOf[Account](response)
 ```
 
-Here `created` is `Ok(Created(1, "Ada"))`.
+Here `account` is `Ok(Account(1, "Ada"))`.
