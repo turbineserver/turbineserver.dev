@@ -12,6 +12,7 @@ description = "An API server framework for Avin: routers that mount and nest, ty
 theme = ["juicerdocs"]
 htmlDir = ""
 headingShift = 0
+slugStyle = "github"
 excludeDirs = ["tests", ".avin", ".github", ".git"]
 favicon = "/favicon.svg"
 repoURL = "https://github.com/turbineserver/turbine"
