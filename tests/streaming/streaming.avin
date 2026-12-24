@@ -35,9 +35,8 @@ data Upload(@Bound id: long, body: BodyStream) derives RouteData
 val notes = router
   put("/notes/:id", (u: Upload) -> s"${u.id}: ${u.body.reader().readAll().ok.get.length} bytes")
 
-val streamed = uploads.compile().ok.get.endpoints.filter(e -> e.streams).map(
-  e -> s"${e.method} ${e.pattern}"
-)
+val streamed =
+  uploads.compile().ok.get.endpoints.filter(e -> e.streams).map(e -> s"${e.method} ${e.pattern}")
 
 data Note(text: string) derives JsonDecoder
 
@@ -53,9 +52,8 @@ val measuring: Middleware = h -> r -> h(r).withHeader("X-Seen", s"${r.body.lengt
 over(r: Router, method: string, target: string, body: string) -> string
   val server = compiled(r).serve("127.0.0.1", 0).ok.get
   defer server.shutdown()
-  val sent = http.send(
-    Request(method, s"http://127.0.0.1:${server.port()}$target", [], body.utf8)
-  ).ok.get
+  val sent =
+    http.send(Request(method, s"http://127.0.0.1:${server.port()}$target", [], body.utf8)).ok.get
   s"${sent.status} ${sent.text.trim} ${sent.header("X-Seen")}"
 
 @test("the streaming route reads a body a piece at a time, the buffered one beside it unchanged")
@@ -69,9 +67,7 @@ bodyStreamInputs()
   assertEq(over(uploads, "POST", "/sizes", "twelve bytes"), "200 12 bytes None")
   assertEq(over(notes, "PUT", "/notes/7", "abc"), "200 7: 3 bytes None")
 
-@test(
-  "the endpoints that stream are listed, a request the table answers 404 or 405 is not streamed"
-)
+@test("the endpoints that stream are listed, a request the table answers 404 or 405 is not streamed")
 streamedEndpoints()
   assertEq(streamed, ["PUT /files/:name", "POST /sizes"])
   val table = compiled(uploads)
@@ -80,9 +76,7 @@ streamedEndpoints()
   assert(not table.streamsBody(ServerRequest("PUT", "/nowhere")))
   assert(not table.streamsBody(ServerRequest("DELETE", "/files/a")))
 
-@test(
-  "a middleware reading the body sees nothing on a streamed route and the whole body on a buffered one"
-)
+@test("a middleware reading the body sees nothing on a streamed route and the whole body on a buffered one")
 middlewareSeesNothing()
   val app = router
     use(measuring)

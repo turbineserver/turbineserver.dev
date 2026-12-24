@@ -34,19 +34,16 @@ class Pool(val url: string): Service
     open.store(false)
     Ok(())
 
-  query(sql: string) -> string = if open.load() then s"the rows of $sql" else fail(
-    "the pool is closed"
-  )
+  query(sql: string) -> string =
+    if open.load() then s"the rows of $sql" else fail("the pool is closed")
 
 // The routes, given the pool they read and the lifecycle whose state they answer.
 routes(pool: Pool, life: Lifecycle) -> Router = router
   get("/items", () -> pool.query("items"))
   get(
     "/readyz",
-    () -> if life.isReady() then Response.text(200, "ok") else Response.text(
-      503,
-      s"${life.state()}",
-    ),
+    () -> if life.isReady() then Response.text(200, "ok")
+      else Response.text(503, s"${life.state()}"),
   )
 
 main()
@@ -126,9 +123,8 @@ import dev.turbineserver.turbine.{get, lifecycle, resource, Resource, router, Ro
 class ShopPool(val url: string): Sendable
   private val closed = Atomic(false)
 
-  query(sql: string) -> string = if closed.load() then fail(
-    "the pool is closed"
-  ) else s"the rows of $sql"
+  query(sql: string) -> string =
+    if closed.load() then fail("the pool is closed") else s"the rows of $sql"
 
   close() = closed.store(true)
 

@@ -39,18 +39,16 @@ unavailable(e: TernError) -> StatusError = StatusError(502, "the database did no
 
 product(db: Resource[TernPool], id: long) -> Result[Json[Product], StatusError]
   val pool = db.get()
-  val result = pool.use(
-    c -> c.sql("select id, product_name, price from products where id = $1", id)
-  ).mapErr(unavailable)?
+  val result = pool.use(c ->
+    c.sql("select id, product_name, price from products where id = $1", id)).mapErr(unavailable)?
   result.rows.headOption match
     Some(row) -> Ok(Json(row.decode[Product]().mapErr(unavailable)?))
     None -> Err(StatusError(404, s"there is no product $id"))
 
 products(db: Resource[TernPool]) -> Result[Json[Vector[Product]], StatusError]
   val pool = db.get()
-  val result = pool.use(
-    c -> c.sql("select id, product_name, price from products order by id")
-  ).mapErr(unavailable)?
+  val result = pool.use(c ->
+    c.sql("select id, product_name, price from products order by id")).mapErr(unavailable)?
   var found: Vector[Product] = []
   for row in result.rows
     found = found :+ row.decode[Product]().mapErr(unavailable)?
@@ -64,10 +62,8 @@ routes(db: Resource[TernPool], ops: Health) -> Router = router
 main()
   val db = database(TernConfig(socket = Some("/run/terndb.sock"), password = Some("secret")))
   val life = lifecycle([db], grace = seconds(5))
-  val ops = health(
-    life,
-    [check("terndb", () -> db.get().ping().mapErr(e -> s"$e"), timeout = seconds(1))],
-  )
+  val ops =
+    health(life, [check("terndb", () -> db.get().ping().mapErr(e -> s"$e"), timeout = seconds(1))])
   val table = routes(db, ops).compile().ok.get
   life.serve(table, "0.0.0.0", 8080) match
     Ok(_) -> ()
@@ -77,10 +73,8 @@ main()
 terndbExampleCompiles()
   val db = database(TernConfig(socket = Some("/nonexistent/terndb.sock")))
   val life = lifecycle([db])
-  val ops = health(
-    life,
-    [check("terndb", () -> db.get().ping().mapErr(e -> s"$e"), timeout = seconds(1))],
-  )
+  val ops =
+    health(life, [check("terndb", () -> db.get().ping().mapErr(e -> s"$e"), timeout = seconds(1))])
   assert(routes(db, ops).compile().isOk)
 
 @test(

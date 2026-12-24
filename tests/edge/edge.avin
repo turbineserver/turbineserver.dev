@@ -88,9 +88,11 @@ main()
       exit(1)
     Ok(settings) ->
       val site = Site(settings)
-      site.life.run(
-        () -> site.certificates.serve(site.table, settings.address, settings.httpsPort)
-      ) match
+      site.life.run(() -> site.certificates.serve(
+        site.table,
+        settings.address,
+        settings.httpsPort,
+      )) match
         Ok(_) -> ()
         Err(e) ->
           eprintln(e.message)
@@ -116,9 +118,14 @@ private settingsFor(dir: string, up: TcpServer) -> Settings = config.parse[Setti
   file(),
   "app.hocon",
   "APP",
-  {"APP_STORAGE": dir
-    + "/certificates", "APP_ROOT": dir
-    + "/public", "APP_UPSTREAMS": s"http://127.0.0.1:${up.port()}", "APP_ADDRESS": "127.0.0.1", "APP_HTTP_PORT": "0", "APP_HTTPS_PORT": "8443"},
+  {
+    "APP_STORAGE": dir + "/certificates",
+    "APP_ROOT": dir + "/public",
+    "APP_UPSTREAMS": s"http://127.0.0.1:${up.port()}",
+    "APP_ADDRESS": "127.0.0.1",
+    "APP_HTTP_PORT": "0",
+    "APP_HTTPS_PORT": "8443",
+  },
 ).ok.get
 
 // The status and the header `name` of the answer to `GET url` sent with `headers`, redirects not followed.
@@ -131,9 +138,7 @@ private textOf(url: string, headers: Vector[(string, string)] = []) -> string
   val response = Client(maxRedirects = 0).get(url, headers).ok.get
   s"${response.status} ${response.text.trim}"
 
-@test(
-  "the page's settings file reads, with staging off and the servers on every address unless set"
-)
+@test("the page's settings file reads, with staging off and the servers on every address unless set")
 settingsFile()
   val settings = config.parse[Settings](file(), "app.hocon", "APP").ok.get
   assertEq(settings.name, "example.com")
@@ -154,19 +159,15 @@ certificateNames()
   assertEq(site.certificates.hosts, ["example.com", "www.example.com"])
   assert(not site.certificates.allValid())
 
-@test(
-  "the program's lifecycle serves the site over loopback: files compressed, the API and a WebSocket forwarded and limited, `www.` and port 80 redirected, `/healthz` following the certificates, and a drain at the end"
-)
+@test("the program's lifecycle serves the site over loopback: files compressed, the API and a WebSocket forwarded and limited, `www.` and port 80 redirected, `/healthz` following the certificates, and a drain at the end")
 programOverLoopback()
   val dir = fs.createTempDir("edge-page").ok.get
   defer _ = fs.removeDirAll(dir)
-  assert(
-    fs.writeText(
-      dir + "/public/index.html",
-      "<p>" + "welcome ".repeat(200) + "</p>\n",
-      createParents = true,
-    ).isOk
-  )
+  assert(fs.writeText(
+    dir + "/public/index.html",
+    "<p>" + "welcome ".repeat(200) + "</p>\n",
+    createParents = true,
+  ).isOk)
   val up = upstream()
   defer up.shutdown()
   val site = Site(settingsFor(dir, up))
@@ -191,9 +192,8 @@ programOverLoopback()
       headerOf(s"http://127.0.0.1:$plain/a/b?x=1", [("Host", "www.example.com")], "Location"),
       textOf(s"http://127.0.0.1:$plain/", [("Host", "other.example.org")]),
     ]
-    val limited = (0..<100).map(
-      _ -> Client().get(base + "/api/x", bare).ok.get.status
-    ).filter(s -> s == 429).length
+    val limited = (0..<100).map(_ ->
+      Client().get(base + "/api/x", bare).ok.get.status).filter(s -> s == 429).length
     val after = textOf(base + "/livez", bare)
     life.requestStop()
     seen :+ s"limited ${limited > 0}" :+ after)

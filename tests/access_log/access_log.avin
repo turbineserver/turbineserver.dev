@@ -82,11 +82,17 @@ accessLogEscaped()
 accessLogPercentAndBeyondAscii()
   assertEq(linesFor("/%2520", "/r")(0), "GET /%2520 200 2 1.5ms id=x remote=- route=/r")
   assertEq(linesFor("/caf%C3%A9", "/r")(0), "GET /café 200 2 1.5ms id=x remote=- route=/r")
-  assertEq(linesFor("/%D7%A9", "/r")(1), "{\"id\":\"x\",\"method\":\"GET\",\"path\":\"/ש\",\"status\":200,\"bytes\":2,\"micros\":1500,\"remote\":null,\"route\":\"/r\"}")
+  assertEq(
+    linesFor("/%D7%A9", "/r")(1),
+    "{\"id\":\"x\",\"method\":\"GET\",\"path\":\"/ש\",\"status\":200,\"bytes\":2,\"micros\":1500,\"remote\":null,\"route\":\"/r\"}",
+  )
 
 @test("the access-log page: C1 controls, line separators and direction marks are escaped")
 accessLogOtherEscapes()
   assertEq(linesFor("/%C2%85", "/r")(0), "GET /%C2%85 200 2 1.5ms id=x remote=- route=/r")
-  assertEq(linesFor("/%E2%80%A8", "/r")(1), "{\"id\":\"x\",\"method\":\"GET\",\"path\":\"/\\u2028\",\"status\":200,\"bytes\":2,\"micros\":1500,\"remote\":null,\"route\":\"/r\"}")
+  assertEq(
+    linesFor("/%E2%80%A8", "/r")(1),
+    "{\"id\":\"x\",\"method\":\"GET\",\"path\":\"/\\u2028\",\"status\":200,\"bytes\":2,\"micros\":1500,\"remote\":null,\"route\":\"/r\"}",
+  )
   assertEq(linesFor("/%E2%81%A6", "/r")(0), "GET /%E2%81%A6 200 2 1.5ms id=x remote=- route=/r")
   assertEq(linesFor("/%E2%80%8F", "/r")(0), "GET /%E2%80%8F 200 2 1.5ms id=x remote=- route=/r")

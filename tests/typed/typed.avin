@@ -248,9 +248,8 @@ typedOwnTypeMounted()
 
 @test("a ParamType with nothing to say still reads its parameter")
 typedBareParamType()
-  val table = compiled(
-    router().get("/notes", (n: Noted) -> n.note.map(x -> x.text).getOrElse("none"))
-  )
+  val table =
+    compiled(router().get("/notes", (n: Noted) -> n.note.map(x -> x.text).getOrElse("none")))
   assertEq(got(table, "/notes?note=hi"), "200 hi")
   assertEq(got(table, "/notes"), "200 none")
 

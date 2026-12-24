@@ -103,9 +103,11 @@ main()
       exit(1)
     Ok(settings) ->
       val site = Site(settings)
-      site.life.run(
-        () -> site.certificates.serve(site.table, settings.address, settings.httpsPort)
-      ) match
+      site.life.run(() -> site.certificates.serve(
+        site.table,
+        settings.address,
+        settings.httpsPort,
+      )) match
         Ok(_) -> ()
         Err(e) ->
           eprintln(e.message)

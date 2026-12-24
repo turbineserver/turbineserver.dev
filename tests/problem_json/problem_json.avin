@@ -13,10 +13,8 @@ val api = router
   errorFormat(problemErrors)
   get("/users/:id", (id: long) -> userName(id))
 
-val outOfCredit = Problem(
-  "https://example.com/probs/out-of-credit",
-  "You do not have enough credit.",
-)
+val outOfCredit =
+  Problem("https://example.com/probs/out-of-credit", "You do not have enough credit.")
 
 val shop = router
   errorFormat(problemErrors)
@@ -50,7 +48,10 @@ problemServerReason()
 @test("a server reason holding quotes, backslashes and control characters is escaped as JSON")
 problemServerReasonEscaped()
   val page = compiled(api).errorPage(400, "a \"q\" \\ and\nbreak")
-  assertEq(page.text, "{\"title\":\"Bad Request\",\"status\":400,\"detail\":\"a \\\"q\\\" \\\\ and\\nbreak\"}")
+  assertEq(
+    page.text,
+    "{\"title\":\"Bad Request\",\"status\":400,\"detail\":\"a \\\"q\\\" \\\\ and\\nbreak\"}",
+  )
   assertEq(page.header("Content-Type"), Some("application/problem+json"))
 
 @test("the problem-json page's typed problem and its invalid fields are the documents shown")

@@ -39,9 +39,7 @@ routeDataPrefixes()
   assertEq(got(table, "/teams/acme/members/7"), "200 member 7")
   assertEq(got(table, "/teams/acme/members/7/org"), "200 7 of acme")
 
-@test(
-  "the route-data page's handler taking one input more reads the prefix's parameter by position"
-)
+@test("the route-data page's handler taking one input more reads the prefix's parameter by position")
 routeDataPrefixByPosition()
   val table = compiled(orgs)
   assertEq(got(table, "/orgs/acme/members/7/role"), "200 member 7 of acme")

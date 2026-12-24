@@ -64,10 +64,8 @@ kind. `error(status, detail)` makes the `StatusError` carrying it:
 import dev.turbineserver.problem_json.Problem
 import dev.turbineserver.turbine.post
 
-val outOfCredit = Problem(
-  "https://example.com/probs/out-of-credit",
-  "You do not have enough credit.",
-)
+val outOfCredit =
+  Problem("https://example.com/probs/out-of-credit", "You do not have enough credit.")
 
 val shop = router
   errorFormat(problemErrors)

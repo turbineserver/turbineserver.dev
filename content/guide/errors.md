@@ -57,10 +57,11 @@ val oneLine: ErrorFormat = (e, _) -> Response.text(e.status, s"error ${e.status}
 // A `401` with a challenge, in whatever format the request's router renders errors in.
 val requireKey: Middleware = h -> r ->
   if r.header("X-Key").isDefined then h(r)
-  else errorResponse(
-    r,
-    StatusError(401, "an API key is required").withHeader("WWW-Authenticate", "Key"),
-  )
+  else
+    errorResponse(
+      r,
+      StatusError(401, "an API key is required").withHeader("WWW-Authenticate", "Key"),
+    )
 
 val api = router
   errorFormat(oneLine)

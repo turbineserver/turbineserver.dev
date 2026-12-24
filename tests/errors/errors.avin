@@ -26,10 +26,11 @@ val oneLine: ErrorFormat = (e, _) -> Response.text(e.status, s"error ${e.status}
 
 val requireKey: Middleware = h -> r ->
   if r.header("X-Key").isDefined then h(r)
-  else errorResponse(
-    r,
-    StatusError(401, "an API key is required").withHeader("WWW-Authenticate", "Key"),
-  )
+  else
+    errorResponse(
+      r,
+      StatusError(401, "an API key is required").withHeader("WWW-Authenticate", "Key"),
+    )
 
 val api = router
   errorFormat(oneLine)
@@ -40,10 +41,8 @@ val site = router
   get("/", () -> "home")
   mount("/api", api)
 
-val built = router().errorFormat(oneLine).use(requireKey).get(
-  "/users/:id",
-  (id: long) -> userName(id),
-)
+val built =
+  router().errorFormat(oneLine).use(requireKey).get("/users/:id", (id: long) -> userName(id))
 
 val key = [("X-Key", "k")]
 
@@ -122,7 +121,10 @@ val htmlErrors: ErrorFormat = (e, _) ->
 errorsServerReasonEscaped()
   val table = compiled(router().errorFormat(htmlErrors))
   val tooLong = table.errorPage(414, "the target /<b> is too long")
-  assertEq(s"${tooLong.status} ${tooLong.text}", "414 <h1>414</h1><p>the target /&lt;b&gt; is too long</p>")
+  assertEq(
+    s"${tooLong.status} ${tooLong.text}",
+    "414 <h1>414</h1><p>the target /&lt;b&gt; is too long</p>",
+  )
   assertEq(table.errorPage(408, "").text, "<h1>408</h1>")
   assertEq(
     table.errorPage(400, "a \"quoted\" & 'odd' header").text,
@@ -132,5 +134,8 @@ errorsServerReasonEscaped()
 @test("plainErrors sends the server's reason as the body, and the reason phrase where there is none")
 errorsPlainServerReason()
   val table = compiled(router().get("/", _ -> Response.text(200, "ok")))
-  assertEq(table.errorPage(413, "the body is over the limit of 8 bytes").text.trim, "the body is over the limit of 8 bytes")
+  assertEq(
+    table.errorPage(413, "the body is over the limit of 8 bytes").text.trim,
+    "the body is over the limit of 8 bytes",
+  )
   assertEq(table.errorPage(408, "").text.trim, "Request Timeout")

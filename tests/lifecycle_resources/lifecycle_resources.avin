@@ -13,9 +13,8 @@ import tests.compiled
 class ShopPool(val url: string): Sendable
   private val closed = Atomic(false)
 
-  query(sql: string) -> string = if closed.load() then fail(
-    "the pool is closed"
-  ) else s"the rows of $sql"
+  query(sql: string) -> string =
+    if closed.load() then fail("the pool is closed") else s"the rows of $sql"
 
   close() = closed.store(true)
 
@@ -45,16 +44,11 @@ shop() -> (Resource[ShopPool], Resource[Catalogue])
   val db = resource("db", () -> Ok(ShopPool("postgres://localhost/shop")), pool -> Ok(pool.close()))
   (db, resource("catalogue", () -> Ok(Catalogue(db.get().query("catalogue")))))
 
-@test(
-  "the page's shop serves its items and catalogue from resources, and the pool is closed once it stops"
-)
+@test("the page's shop serves its items and catalogue from resources, and the pool is closed once it stops")
 resourcesServe()
   val (db, catalogue) = shop()
-  val life = lifecycle(
-    [db, catalogue, service("mailer", () -> Ok(()))],
-    grace = millis(10),
-    signals = [],
-  )
+  val life =
+    lifecycle([db, catalogue, service("mailer", () -> Ok(()))], grace = millis(10), signals = [])
   val table = compiled(routes(db, catalogue))
   val port = Atomic(0)
   val client = spawn(() ->
@@ -74,9 +68,7 @@ resourcesServe()
   assert(not db.isOpen())
   assert(not catalogue.isOpen())
 
-@test(
-  "a resource opened after another reads it by get, and both are closed in reverse after stopping"
-)
+@test("a resource opened after another reads it by get, and both are closed in reverse after stopping")
 resourcesOrder()
   val (db, catalogue) = shop()
   assert(db.start().isOk)

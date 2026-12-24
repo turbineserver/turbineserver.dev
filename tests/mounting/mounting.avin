@@ -52,15 +52,13 @@ mountingAnswers()
   assertEq(got(table, "/drafts/3/comments"), "200 comments on post 3")
   assertEq(got(table, "/authors/ada"), "200 author ada")
   assertEq(got(table, "/authors/ada/posts/3/comments"), "200 comments on post 3")
-  val read = compiled(
-    router().mount(
-      "/authors/:author",
-      router().get(
-        "/posts/:post",
-        r -> Response.text(200, s"${r.param("author")} ${r.param("post")}"),
-      ),
-    )
-  )
+  val read = compiled(router().mount(
+    "/authors/:author",
+    router().get(
+      "/posts/:post",
+      r -> Response.text(200, s"${r.param("author")} ${r.param("post")}"),
+    ),
+  ))
   assertEq(got(read, "/authors/ada/posts/3"), "200 ada 3")
 
 @test("the mounting page's name bound twice is refused with the message it shows")
@@ -122,27 +120,21 @@ mountingHosts()
     assertEq(got(table, "/"), "200 the main site")
     assertEq(hosted(table, "other.org", "/"), "200 the main site -")
 
-@test(
-  "a host is compared ignoring case, its port and a trailing dot; `*` is one label; the proxy's host does not choose"
-)
+@test("a host is compared ignoring case, its port and a trailing dot; `*` is one label; the proxy's host does not choose")
 mountingHostMatching()
   val table = compiled(sites)
   assertEq(hosted(table, "API.Example.COM:8443", "/users/7"), "200 user 7 yes")
   assertEq(hosted(table, "api.example.com.", "/users/7"), "200 user 7 yes")
   assertEq(hosted(table, "example.com", "/"), "200 the main site -")
   assertEq(hosted(table, "a.b.example.com", "/"), "200 the main site -")
-  val forwarded = table.handle(
-    ServerRequest(
-      "GET",
-      "/users/7",
-      [("Host", "other.org"), ("X-Forwarded-Host", "api.example.com")],
-    )
-  )
+  val forwarded = table.handle(ServerRequest(
+    "GET",
+    "/users/7",
+    [("Host", "other.org"), ("X-Forwarded-Host", "api.example.com")],
+  ))
   assertEq(forwarded.status, 404)
 
 @test("compile refuses two hosts of one pattern and a host inside a host")
 mountingHostRefusals()
-  assert(
-    router().host("a.example.com", router()).host("a.example.com", router()).compile().isErr
-  )
+  assert(router().host("a.example.com", router()).host("a.example.com", router()).compile().isErr)
   assert(router().host("a.example.com", router().host("b.example.com", router())).compile().isErr)

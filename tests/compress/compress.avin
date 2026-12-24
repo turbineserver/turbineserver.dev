@@ -69,9 +69,12 @@ compressWithinLimit()
 
 @test("a coding the middleware does not have is refused 415, quoting it")
 compressUnknownCoding()
-  val response = compiled(app).handle(
-    ServerRequest("POST", "/api/upload", [("Content-Encoding", "br")], "x".utf8)
-  )
+  val response = compiled(app).handle(ServerRequest(
+    "POST",
+    "/api/upload",
+    [("Content-Encoding", "br")],
+    "x".utf8,
+  ))
   assertEq(
     s"${response.status} ${response.text.trim} ${response.header("Accept-Encoding")}",
     "415 the content coding `br` is not supported Some(gzip, deflate)",
@@ -86,7 +89,8 @@ compressTwoCodings()
 
 @test("a request refusing identity and accepting neither coding is refused 406")
 compressNotAcceptable()
-  val refused = asked(compiled(app), "GET", "/api/report", [("Accept-Encoding", "br, identity;q=0")])
+  val refused =
+    asked(compiled(app), "GET", "/api/report", [("Accept-Encoding", "br, identity;q=0")])
   assertEq(
     s"${refused.status} ${refused.text.trim}",
     "406 the request accepts neither gzip nor deflate, and refuses an uncompressed response",

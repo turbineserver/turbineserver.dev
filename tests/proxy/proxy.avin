@@ -48,9 +48,8 @@ proxyWhoami()
 
 @test("the reverse-proxy page's builder form believes the same proxy")
 proxyBuilder()
-  val table = compiled(
-    router().use(trustedProxies(["10.0.0.0/8", "fd00::/8"])).get("/whoami", whoami)
-  )
+  val table =
+    compiled(router().use(trustedProxies(["10.0.0.0/8", "fd00::/8"])).get("/whoami", whoami))
   val headers = [
     ("X-Forwarded-For", "203.0.113.9"),
     ("X-Forwarded-Proto", "https"),

@@ -32,12 +32,8 @@ main()
 corsPage()
   val table = compiled(app)
   val origin = [("Origin", "https://app.example")]
-  val preflight = asked(
-    table,
-    "OPTIONS",
-    "/api/items/7",
-    origin :+ ("Access-Control-Request-Method", "PUT"),
-  )
+  val preflight =
+    asked(table, "OPTIONS", "/api/items/7", origin :+ ("Access-Control-Request-Method", "PUT"))
   assertEq(
     s"${preflight.status} ${preflight.header("Access-Control-Allow-Methods")}",
     "204 Some(GET, PUT)",

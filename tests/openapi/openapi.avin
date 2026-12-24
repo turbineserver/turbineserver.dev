@@ -130,9 +130,8 @@ impl FromParam for Sku
   static kind() -> string = "a stock-keeping code"
 
 impl ParamType for Sku
-  static paramSchema() -> ParamSchema = ParamSchema(
-    TextValue("^[A-Z]{3}-[0-9]{4}$", minLength = Some(8), maxLength = Some(8))
-  )
+  static paramSchema() -> ParamSchema =
+    ParamSchema(TextValue("^[A-Z]{3}-[0-9]{4}$", minLength = Some(8), maxLength = Some(8)))
 
 // How many to list, from 1 to 100.
 data Limit(n: int)
@@ -283,9 +282,10 @@ openapiInfo()
 
 @test("the openapi page's JsonStatus reply is the default response, with its schema")
 openapiDefault()
-  val responses = made(openapi.document(stored, Info("Users", "1.0.0")))("paths")("/users/{id}")(
-    "put"
-  )("responses")
+  val responses = made(openapi.document(
+    stored,
+    Info("Users", "1.0.0"),
+  ))("paths")("/users/{id}")("put")("responses")
   assertEq(
     responses.pretty(),
     parsed(
@@ -349,9 +349,11 @@ openapiHosts()
   assertEq(made(apiDoc)("paths").keys, ["/users", "/users/{id}"])
   assertEq(made(openapi.document(sites, Info("Users", "1.0.0")))("paths").keys, ["/"])
   assertEq(
-    made(openapi.document(sites, Info("Users", "1.0.0"), host = Some("API.example.com.")))(
-      "paths"
-    ).keys,
+    made(openapi.document(
+      sites,
+      Info("Users", "1.0.0"),
+      host = Some("API.example.com."),
+    ))("paths").keys,
     ["/users", "/users/{id}"],
   )
 
@@ -389,9 +391,7 @@ openapiHeadersLeftOut()
     ).pretty(),
   )
 
-@test(
-  "the openapi page's parameter schemas: bounds, a format, a description, an enum, a pattern and lengths"
-)
+@test("the openapi page's parameter schemas: bounds, a format, a description, an enum, a pattern and lengths")
 openapiParameterSchemas()
   assertEq(
     parametersOf(orders),

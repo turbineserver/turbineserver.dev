@@ -7,9 +7,11 @@ import avin.net.http.{Response, ServerRequest}
 import dev.avinlang.json.{JsonDecoder, JsonEncoder, JsonSchema}
 import dev.turbineserver.json_body.{Accepted, Created, Json, jsonAnswers, jsonReply, JsonStatus}
 import dev.turbineserver.problem_json.problemErrors
+
 import dev.turbineserver.turbine.{
   Answer, errorFormat, get, patch, post, put, Reply, router, StatusError
 }
+
 import dev.turbineserver.json_body.testing.jsonOf
 import dev.turbineserver.turbine.testing.TestClient
 import tests.{compiled, got, sent}
@@ -101,15 +103,21 @@ jsonBodyRefusals()
 @test("the json-body page's Created carries its Location where given, and only there")
 jsonBodyCreatedLocation()
   val table = compiled(made)
-  val withLocation = table.handle(
-    ServerRequest("POST", "/accounts", [("Content-Type", "application/json")], ada.utf8)
-  )
+  val withLocation = table.handle(ServerRequest(
+    "POST",
+    "/accounts",
+    [("Content-Type", "application/json")],
+    ada.utf8,
+  ))
   assertEq(withLocation.status, 201)
   assertEq(withLocation.header("Location"), Some("/users/2"))
   assertEq(withLocation.header("Content-Type"), Some("application/json"))
-  val without = compiled(api).handle(
-    ServerRequest("POST", "/users", [("Content-Type", "application/json")], ada.utf8)
-  )
+  val without = compiled(api).handle(ServerRequest(
+    "POST",
+    "/users",
+    [("Content-Type", "application/json")],
+    ada.utf8,
+  ))
   assertEq(without.header("Location"), None)
 
 @test("the json-body page's Accepted answers 202 with its value")
@@ -191,11 +199,13 @@ jsonBodyFormattedRefusals()
     sent(table, "POST", "/users", "application/json", ada),
     "201 {\"id\":1,\"name\":\"Ada\"}",
   )
-  assert(
-    sent(table, "POST", "/users", "application/json", "").startsWith(
-      "400 {\"title\":\"Bad Request\",\"status\":400,"
-    )
-  )
+  assert(sent(
+    table,
+    "POST",
+    "/users",
+    "application/json",
+    "",
+  ).startsWith("400 {\"title\":\"Bad Request\",\"status\":400,"))
 
 // A change to a profile: a nickname left out is kept, and a `null` one is removed.
 data ProfileChange(nickname: Option[Option[string]]) derives JsonDecoder
@@ -230,10 +240,11 @@ data ProfileShown(nickname: Option[Option[string]]) derives JsonEncoder
 
 @test("the json-body page: a reply leaves an `Option[Option]` key out for None and writes null for Some(None)")
 jsonBodyReplyAbsentOrNull()
-  val table = compiled(router()
-    .get("/absent", () -> Json(ProfileShown(None)))
-    .get("/null", () -> Json(ProfileShown(Some(None))))
-    .get("/named", () -> Json(ProfileShown(Some(Some("ada"))))))
+  val shown = router
+    get("/absent", () -> Json(ProfileShown(None)))
+    get("/null", () -> Json(ProfileShown(Some(None))))
+    get("/named", () -> Json(ProfileShown(Some(Some("ada")))))
+  val table = compiled(shown)
   assertEq(got(table, "/absent"), "200 {}")
   assertEq(got(table, "/null"), "200 {\"nickname\":null}")
   assertEq(got(table, "/named"), "200 {\"nickname\":\"ada\"}")

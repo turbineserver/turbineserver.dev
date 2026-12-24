@@ -25,9 +25,7 @@ main()
     Ok(_) -> ()
     Err(e) -> eprintln(e.message)
 
-@test(
-  "the health page's example: `/readyz` 503 while starting, 200 once serving, 503 while draining, `/livez` alive throughout"
-)
+@test("the health page's example: `/readyz` 503 while starting, 200 once serving, 503 while draining, `/livez` alive throughout")
 healthPage()
   val life = lifecycle(grace = millis(300), signals = [])
   val ops = health(life, [check("db", () -> pingDatabase(), timeout = seconds(1))])

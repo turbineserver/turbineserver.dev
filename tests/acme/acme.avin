@@ -74,12 +74,8 @@ healthMain()
       exit(1)
 
 // Certificates for `names` kept in a directory that is never opened.
-held(names: Vector[string]) -> AutoCertificates = AutoCertificates(
-  names,
-  "",
-  DirectoryStorage("/nonexistent/acme-page-test"),
-  agreesToTerms = true,
-)
+held(names: Vector[string]) -> AutoCertificates =
+  AutoCertificates(names, "", DirectoryStorage("/nonexistent/acme-page-test"), agreesToTerms = true)
 
 @test("a name with no certificate yet is not valid, and its status holds no dates or failure")
 nothingHeldYet()

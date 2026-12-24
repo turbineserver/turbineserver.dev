@@ -67,12 +67,11 @@ patternsMethods()
 
 @test("the patterns page's claims: escapes decoded, a trailing `/` its own segment")
 patternsSegments()
-  val table = compiled(
-    router().get("/café", _ -> Response.text(200, "coffee")).get("/one/:part", r -> Response.text(200, r.param("part"))).get(
-      "/users",
-      _ -> Response.text(200, "users"),
-    )
-  )
+  val segments = router
+    get("/café", _ -> Response.text(200, "coffee"))
+    get("/one/:part", r -> Response.text(200, r.param("part")))
+    get("/users", _ -> Response.text(200, "users"))
+  val table = compiled(segments)
   assertEq(got(table, "/caf%C3%A9"), "200 coffee")
   assertEq(got(table, "/one/a%2Fb"), "200 a/b")
   assertEq(got(table, "/users"), "200 users")

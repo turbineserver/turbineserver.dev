@@ -16,9 +16,8 @@ val notes = router
   errorFormat(oneLine)
   get(
     "/notes/:id",
-    (id: long) -> if id == 1 then Ok("milk") else Err[string, StatusError](
-      StatusError(404, s"no note $id")
-    ),
+    (id: long) -> if id == 1 then Ok("milk")
+      else Err[string, StatusError](StatusError(404, s"no note $id")),
   )
   post("/notes", (r: ServerRequest) -> Response.json(201, r.text))
   get("/crash", () -> crash())

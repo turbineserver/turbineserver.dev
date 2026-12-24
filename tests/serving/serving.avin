@@ -78,9 +78,7 @@ servingServeErrorPage()
   val missing = http.get(s"http://127.0.0.1:${server.port()}/nowhere").ok.get
   assertEq(s"${missing.status} ${missing.text}", "404 {\"status\": 404}")
 
-@test(
-  "the serving page's http.serve of table.handle reads a streaming route's body whole; with streamsBody it does not"
-)
+@test("the serving page's http.serve of table.handle reads a streaming route's body whole; with streamsBody it does not")
 servingHandleDirect()
   val table = compiled(streamed)
   assertEq(table.endpoints.map(e -> e.streams), [true])
@@ -88,9 +86,8 @@ servingHandleDirect()
   defer whole.shutdown()
   val live = http.serve("127.0.0.1", 0, table.handle, streamsBody = table.streamsBody).ok.get
   defer live.shutdown()
-  val put1 = http.send(
-    Request("PUT", s"http://127.0.0.1:${whole.port()}/up", [], "abc".utf8)
-  ).ok.get
+  val put1 =
+    http.send(Request("PUT", s"http://127.0.0.1:${whole.port()}/up", [], "abc".utf8)).ok.get
   assertEq(put1.text, "3 3")
   val put2 = http.send(Request("PUT", s"http://127.0.0.1:${live.port()}/up", [], "abc".utf8)).ok.get
   assertEq(put2.text, "0 3")
@@ -106,9 +103,7 @@ servingEveryProblem()
     Err(problems) -> problems.length
   assertEq(count, 4)
 
-@test(
-  "the serving page's errors= table.errorPage renders the engine's own answers in the root's format"
-)
+@test("the serving page's errors= table.errorPage renders the engine's own answers in the root's format")
 servingDirectErrorPage()
   val table = compiled(api)
   val server = http.serve("127.0.0.1", 0, table.handle, errors = table.errorPage).ok.get

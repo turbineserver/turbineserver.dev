@@ -53,17 +53,18 @@ rateLimitPage()
 @test("the rate-limit page's proxied router gives each client behind the proxy a bucket of its own")
 rateLimitProxied()
   val table = compiled(proxied)
-  val from = (client: string) -> table.handle(
-    ServerRequest("GET", "/items", [("X-Forwarded-For", client)], remote = Some("10.0.0.2"))
-  ).status
+  val from = (client: string) -> table.handle(ServerRequest(
+    "GET",
+    "/items",
+    [("X-Forwarded-For", client)],
+    remote = Some("10.0.0.2"),
+  )).status
   for _ in 1..10
     assertEq(from("203.0.113.1"), 200)
   assertEq(from("203.0.113.1"), 429)
   assertEq(from("203.0.113.2"), 200)
 
-@test(
-  "the rate-limit page's 429 is rendered by the router's error format, and keeps its Retry-After"
-)
+@test("the rate-limit page's 429 is rendered by the router's error format, and keeps its Retry-After")
 rateLimitErrorFormat()
   val table = compiled(limited)
   for _ in 1..10

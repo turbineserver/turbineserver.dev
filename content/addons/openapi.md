@@ -284,9 +284,8 @@ impl FromParam for Sku
   static kind() -> string = "a stock-keeping code"
 
 impl ParamType for Sku
-  static paramSchema() -> ParamSchema = ParamSchema(
-    TextValue("^[A-Z]{3}-[0-9]{4}$", minLength = Some(8), maxLength = Some(8))
-  )
+  static paramSchema() -> ParamSchema =
+    ParamSchema(TextValue("^[A-Z]{3}-[0-9]{4}$", minLength = Some(8), maxLength = Some(8)))
 
 // How many to list, from 1 to 100.
 data Limit(n: int)

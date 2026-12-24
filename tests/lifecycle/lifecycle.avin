@@ -30,9 +30,8 @@ class Pool(val url: string): Service
     open.store(false)
     Ok(())
 
-  query(sql: string) -> string = if open.load() then s"the rows of $sql" else fail(
-    "the pool is closed"
-  )
+  query(sql: string) -> string =
+    if open.load() then s"the rows of $sql" else fail("the pool is closed")
 
   isOpen() -> bool = open.load()
 
@@ -41,10 +40,8 @@ routes(pool: Pool, life: Lifecycle) -> Router = router
   get("/items", () -> pool.query("items"))
   get(
     "/readyz",
-    () -> if life.isReady() then Response.text(200, "ok") else Response.text(
-      503,
-      s"${life.state()}",
-    ),
+    () -> if life.isReady() then Response.text(200, "ok")
+      else Response.text(503, s"${life.state()}"),
   )
 
 main()
@@ -68,9 +65,7 @@ recording(name: string, log: Atomic[Vector[string]]) -> Service = service(
 
 )
 
-@test(
-  "the lifecycle page's shop answers from its pool and a readiness route, and closes the pool once stopped"
-)
+@test("the lifecycle page's shop answers from its pool and a readiness route, and closes the pool once stopped")
 lifecycleShopRuns()
   val pool = Pool("postgres://localhost/shop")
   val life = lifecycle(
@@ -111,9 +106,7 @@ lifecycleOrder()
   assertEq(log.load(), ["start db", "start mailer", "stop mailer", "stop db"])
   assertEq(life.state().text, "stopped")
 
-@test(
-  "a service that does not start stops those started before it, newest first, and nothing listens"
-)
+@test("a service that does not start stops those started before it, newest first, and nothing listens")
 lifecycleStartFailure()
   val log = Atomic(Vector.empty[string]())
   val broken = service("broker", () -> Err("no route to broker"), () -> Ok(()))
@@ -155,9 +148,7 @@ restart(life: Lifecycle, table: RouteTable)
   val sharing = ListenOptions(reusePort = true, connections = ServerListen.connections)
   _ = life.serve(table, "0.0.0.0", 8080, listen = sharing)
 
-@test(
-  "the lifecycle page's restart: `serve` with `reusePort` listens, answers and drains as without it"
-)
+@test("the lifecycle page's restart: `serve` with `reusePort` listens, answers and drains as without it")
 lifecycleRestart()
   val life = lifecycle(grace = millis(10), signals = [])
   val table = compiled(router().get("/", _ -> Response.text(200, "up")))
