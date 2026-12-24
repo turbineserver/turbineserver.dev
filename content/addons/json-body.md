@@ -12,8 +12,8 @@ the statuses `201` and `202`.
 
 ```hocon
 dependencies {
-  json-body { git = "github.com/turbineserver/json-body", version = "0.0.8" }
-  json { git = "github.com/avin-lang/json", version = "0.0.10" }
+  json-body { git = "github.com/turbineserver/json-body", version = "0.0.9" }
+  json { git = "github.com/avin-lang/json", version = "0.0.11" }
 }
 ```
 
@@ -89,8 +89,29 @@ val formatted = router
 A JSON reply is not an error and no format touches it.
 
 Fields are read in any order, and a key no field has is skipped; a field absent from the body takes
-its default, or `None` for an `Option`. A body larger than the server's `maxBodyBytes` is answered
-`413` by the server before turbine sees it.
+its default, or `None` for an `Option`. An `Option[Option[A]]` field, as a partial update has, tells
+an absent key (`None`) from `null` (`Some(None)`), and a reply leaves the key out for `None` and
+writes `null` for `Some(None)`:
+
+```avin
+import dev.turbineserver.turbine.patch
+
+// A change to a profile: a nickname left out is kept, and a `null` one is removed.
+data ProfileChange(nickname: Option[Option[string]]) derives JsonDecoder
+
+nicknameAfter(c: ProfileChange) -> string = c.nickname match
+  None -> "kept"
+  Some(None) -> "removed"
+  Some(Some(name)) -> s"now $name"
+
+val profiles = router
+  patch("/profile", (c: Json[ProfileChange]) -> nicknameAfter(c.value))
+```
+
+`PATCH /profile` with `{}` answers `kept`, with `{"nickname": null}` `removed`, and with
+`{"nickname": "ada"}` `now ada`.
+
+A body larger than the server's `maxBodyBytes` is answered `413` by the server before turbine sees it.
 
 ## Replies
 

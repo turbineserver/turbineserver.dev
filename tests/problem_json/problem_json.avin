@@ -38,6 +38,21 @@ problemApi()
   )
   assertEq(got(table, "/users/1"), "200 ada")
 
+@test("the problem-json page's server answer: the server's reason is the problem's detail")
+problemServerReason()
+  val table = compiled(api)
+  assertEq(
+    table.errorPage(413, "the body is over the limit of 4 bytes").text,
+    "{\"title\":\"Content Too Large\",\"status\":413,\"detail\":\"the body is over the limit of 4 bytes\"}",
+  )
+  assertEq(table.errorPage(500, "").text, "{\"title\":\"Internal Server Error\",\"status\":500}")
+
+@test("a server reason holding quotes, backslashes and control characters is escaped as JSON")
+problemServerReasonEscaped()
+  val page = compiled(api).errorPage(400, "a \"q\" \\ and\nbreak")
+  assertEq(page.text, "{\"title\":\"Bad Request\",\"status\":400,\"detail\":\"a \\\"q\\\" \\\\ and\\nbreak\"}")
+  assertEq(page.header("Content-Type"), Some("application/problem+json"))
+
 @test("the problem-json page's typed problem and its invalid fields are the documents shown")
 problemDocuments()
   assertEq(

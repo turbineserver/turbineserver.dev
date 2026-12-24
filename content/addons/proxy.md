@@ -11,7 +11,7 @@ one failing its check until it passes again.
 
 ```hocon
 dependencies {
-  proxy { git = "github.com/turbineserver/proxy", version = "0.0.5" }
+  proxy { git = "github.com/turbineserver/proxy", version = "0.0.6" }
 }
 ```
 
@@ -54,7 +54,9 @@ which goes before the request's. For a single route, `api.handler` is the handle
 
 ## What is forwarded
 
-The method, the path, the query as it was written, the headers and the body. The hop-by-hop headers,
+The method, the path and the query as they were written, the headers and the body. A path or query
+with characters beyond ASCII goes on with them percent-encoded, once; an escape the client wrote,
+`%2F` or `%25`, goes on as it was. The hop-by-hop headers,
 `Connection` and the headers it names, `Keep-Alive`, `Proxy-Authenticate`, `Proxy-Authorization`,
 `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding` and `Upgrade`, describe one connection and
 are not forwarded, in either direction, except for an upgrade (below). The `Host` sent is the upstream's own unless
@@ -128,6 +130,23 @@ Only a refused connection sends a request to another upstream, since none of its
 Each answer is a turbine `StatusError`, rendered by the `errorFormat` in scope as every error of the
 application is. The defaults are a `timeout` of 30 seconds, a `connectTimeout` of 5 and a `cooldown`
 of 10. `available` lists the upstreams not being passed over now.
+
+## Long polls and event streams
+
+`timeout` bounds each wait on the upstream: for the response to begin, and then for each piece of its
+body. A long poll the upstream holds for longer than `timeout` before answering is `504`, and a stream
+of server-sent events quiet for longer than `timeout` ends the client's response as broken (above).
+Give a proxy carrying them a `timeout` past their longest silence, or have the upstream send a
+heartbeat (an SSE comment line, `:\n`) more often than that; `timeout = Duration.Zero` takes the limit
+away:
+
+```avin
+import avin.time.{Duration, minutes}
+
+// Event streams that may stay quiet for minutes, and long polls held up to two.
+val events = ReverseProxy(["http://10.0.0.7:8080"], stripPrefix = "/events", timeout = Duration.Zero)
+val polls = ReverseProxy(["http://10.0.0.7:8080"], stripPrefix = "/poll", timeout = minutes(3))
+```
 
 ## Health checks
 

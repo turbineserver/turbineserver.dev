@@ -12,9 +12,9 @@ from [json-body](/addons/json-body/)'s `Json[T]` and its other reply types.
 
 ```hocon
 dependencies {
-  openapi { git = "github.com/turbineserver/openapi", version = "0.0.4" }
-  json-body { git = "github.com/turbineserver/json-body", version = "0.0.8" }
-  json { git = "github.com/avin-lang/json", version = "0.0.10" }
+  openapi { git = "github.com/turbineserver/openapi", version = "0.0.5" }
+  json-body { git = "github.com/turbineserver/json-body", version = "0.0.9" }
+  json { git = "github.com/avin-lang/json", version = "0.0.11" }
 }
 ```
 
@@ -245,7 +245,7 @@ data MemberId(n: long) derives PathParam
 
 impl FromParam for MemberId
   static parse(text: string) -> Option[MemberId] =
-    text.toLongOption().filter(n -> n >= 1).map(n -> MemberId(n))
+    text.toLongOption.filter(n -> n >= 1).map(n -> MemberId(n))
   static kind() -> string = "a member's number"
 
 impl ParamType for MemberId
@@ -293,7 +293,7 @@ data Limit(n: int)
 
 impl FromParam for Limit
   static parse(text: string) -> Option[Limit] =
-    text.toIntOption().filter(n -> 1 <= n <= 100).map(n -> Limit(n))
+    text.toIntOption.filter(n -> 1 <= n <= 100).map(n -> Limit(n))
   static kind() -> string = "a number from 1 to 100"
 
 impl ParamType for Limit
@@ -350,6 +350,11 @@ to the component:
 - A definition is a component under its name, `app.User`, with every character a component's name
   may not hold, such as the brackets of `app.Box[int]`, as `_`: `app.Box_int_`.
 - One type in several schemas is one component.
+- A field's schema is what the json package says of its type: an `int` and a `long` are an `integer`
+  with the type's `minimum` and `maximum`, a `BigInt` an `integer` with neither, and a `Date`, an
+  `Instant`, a `Uuid` or a `Url` a `string` of the format `date`, `date-time`, `uuid` or `iri`. An
+  `Option` is what it holds or `null`, and so is an `Option` of an `Option`, whose field is never
+  required.
 - A type a body reads and a reply writes is described twice, since a decoder's objects may hold keys
   no field has and an encoder's may not, so it is two components: `app.Profile-Input` for the one read
   and `app.Profile-Output` for the one written, each referring to its own side's.
@@ -363,6 +368,19 @@ val profiles = router
 
 The document of `profiles` has the components `app.Profile-Input` and `app.Profile-Output`, its
 request body referring to the first and its `200` to the second.
+
+```avin
+import avin.time.Date
+
+data Ledger(balance: BigInt, opened: Date, note: Option[Option[string]]) derives JsonDecoder
+
+val ledgers = router
+  post("/ledgers", (l: Json[Ledger]) -> l.value.opened.toString)
+```
+
+In the component `app.Ledger`, `balance` is `{"type": "integer"}`, `opened` is
+`{"type": "string", "format": "date"}`, `note` is a `string` or `null`, and only `balance` and
+`opened` are required.
 
 The document is the same every time for the same routes: paths in the order of their templates, the
 operations of a path in the order OpenAPI lists them, components in the order of their names.

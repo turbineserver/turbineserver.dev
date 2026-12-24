@@ -12,7 +12,7 @@ not ready again as soon as it begins to drain.
 
 ```hocon
 dependencies {
-  health { git = "github.com/turbineserver/health", version = "0.0.5" }
+  health { git = "github.com/turbineserver/health", version = "0.0.6" }
 }
 ```
 

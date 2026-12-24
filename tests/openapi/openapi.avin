@@ -6,6 +6,7 @@ module tests.openapi
 // these of `tests.openapi`, so the components here are named `tests.openapi.User` where the page's
 // are `app.User`.
 import avin.net.http.{FromParam, ServerRequest}
+import avin.time.Date
 import dev.avinlang.json
 import dev.avinlang.json.{JsonDecoder, JsonEncoder}
 import dev.turbineserver.json_body.{Accepted, Created, Json, JsonStatus}
@@ -90,7 +91,7 @@ data MemberId(n: long) derives PathParam
 
 impl FromParam for MemberId
   static parse(text: string) -> Option[MemberId] =
-    text.toLongOption().filter(n -> n >= 1).map(n -> MemberId(n))
+    text.toLongOption.filter(n -> n >= 1).map(n -> MemberId(n))
   static kind() -> string = "a member's number"
 
 impl ParamType for MemberId
@@ -138,7 +139,7 @@ data Limit(n: int)
 
 impl FromParam for Limit
   static parse(text: string) -> Option[Limit] =
-    text.toIntOption().filter(n -> 1 <= n <= 100).map(n -> Limit(n))
+    text.toIntOption.filter(n -> 1 <= n <= 100).map(n -> Limit(n))
   static kind() -> string = "a number from 1 to 100"
 
 impl ParamType for Limit
@@ -325,6 +326,23 @@ openapiInputOutput()
     operation("responses")("200")("content")("application/json")("schema").render,
     "{\"$ref\":\"#/components/schemas/tests.openapi.Profile-Output\"}",
   )
+
+data Ledger(balance: BigInt, opened: Date, note: Option[Option[string]]) derives JsonDecoder
+
+val ledgers = router
+  post("/ledgers", (l: Json[Ledger]) -> l.value.opened.toString)
+
+@test("the openapi page's ledger: a BigInt an integer, a Date a dated string, a nested Option optional")
+openapiFieldSchemas()
+  val d = made(openapi.document(ledgers, Info("Ledgers", "1.0.0")))
+  val ledger = d("components")("schemas")("tests.openapi.Ledger")
+  assertEq(ledger("properties")("balance").render, "{\"type\":\"integer\"}")
+  assertEq(ledger("properties")("opened").render, "{\"type\":\"string\",\"format\":\"date\"}")
+  assertEq(
+    ledger("properties")("note").render,
+    "{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]}",
+  )
+  assertEq(ledger("required").render, "[\"balance\",\"opened\"]")
 
 @test("the openapi page's host document, and the document outside every host")
 openapiHosts()

@@ -7,7 +7,9 @@ import avin.net.http.{Response, ServerRequest}
 import dev.avinlang.json.{JsonDecoder, JsonEncoder, JsonSchema}
 import dev.turbineserver.json_body.{Accepted, Created, Json, jsonAnswers, jsonReply, JsonStatus}
 import dev.turbineserver.problem_json.problemErrors
-import dev.turbineserver.turbine.{Answer, errorFormat, get, post, put, Reply, router, StatusError}
+import dev.turbineserver.turbine.{
+  Answer, errorFormat, get, patch, post, put, Reply, router, StatusError
+}
 import dev.turbineserver.json_body.testing.jsonOf
 import dev.turbineserver.turbine.testing.TestClient
 import tests.{compiled, got, sent}
@@ -194,6 +196,47 @@ jsonBodyFormattedRefusals()
       "400 {\"title\":\"Bad Request\",\"status\":400,"
     )
   )
+
+// A change to a profile: a nickname left out is kept, and a `null` one is removed.
+data ProfileChange(nickname: Option[Option[string]]) derives JsonDecoder
+
+nicknameAfter(c: ProfileChange) -> string = c.nickname match
+  None -> "kept"
+  Some(None) -> "removed"
+  Some(Some(name)) -> s"now $name"
+
+val profiles = router
+  patch("/profile", (c: Json[ProfileChange]) -> nicknameAfter(c.value))
+
+@test("the json-body page's partial update tells an absent nickname from a null one")
+jsonBodyAbsentOrNull()
+  val table = compiled(profiles)
+  assertEq(sent(table, "PATCH", "/profile", "application/json", "{}"), "200 kept")
+  assertEq(
+    sent(table, "PATCH", "/profile", "application/json", "{\"nickname\": null}"),
+    "200 removed",
+  )
+  assertEq(
+    sent(table, "PATCH", "/profile", "application/json", "{\"nickname\": \"ada\"}"),
+    "200 now ada",
+  )
+  assertEq(
+    sent(table, "PATCH", "/profile", "application/json", "{\"nickname\": 3}"),
+    "400 invalid JSON body: expected a string, found a number at nickname (line 1, column 14)",
+  )
+
+// A profile as replied, its nickname left out, `null`, or a string.
+data ProfileShown(nickname: Option[Option[string]]) derives JsonEncoder
+
+@test("the json-body page: a reply leaves an `Option[Option]` key out for None and writes null for Some(None)")
+jsonBodyReplyAbsentOrNull()
+  val table = compiled(router()
+    .get("/absent", () -> Json(ProfileShown(None)))
+    .get("/null", () -> Json(ProfileShown(Some(None))))
+    .get("/named", () -> Json(ProfileShown(Some(Some("ada"))))))
+  assertEq(got(table, "/absent"), "200 {}")
+  assertEq(got(table, "/null"), "200 {\"nickname\":null}")
+  assertEq(got(table, "/named"), "200 {\"nickname\":\"ada\"}")
 
 data Signup(name: string, email: string) derives JsonEncoder
 

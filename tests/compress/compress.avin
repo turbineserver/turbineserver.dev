@@ -2,6 +2,7 @@ module tests.compress
 
 // The compress page's example, verbatim: the report compressed for a client that accepts it, plain
 // for one that does not, and `/health` never touched.
+import avin.compress.{compress as packed, Gzip}
 import avin.net.http.{Response, ServerRequest}
 import dev.turbineserver.compress.{compress, Compression}
 import dev.turbineserver.turbine.{get, post, router, scope, use}
@@ -39,3 +40,54 @@ compressPage()
   )
   val health = asked(table, "GET", "/health", [("Accept-Encoding", "gzip")])
   assertEq(s"${health.header("Content-Encoding")} ${health.header("Vary")}", "None None")
+
+// The status and trimmed body the page's example answers an upload carrying `headers` and `body` with.
+uploaded(headers: Vector[(string, string)], body: Array[byte]) -> string
+  val response = compiled(app).handle(ServerRequest("POST", "/api/upload", headers, body))
+  s"${response.status} ${response.text.trim}"
+
+@test("a corrupt body is refused 400, saying it does not decompress")
+compressCorrupt()
+  assertEq(
+    uploaded([("Content-Encoding", "gzip")], "not gzip".utf8),
+    "400 the body does not decompress",
+  )
+
+@test("a body decompressing past the limit is refused 413, naming the limit")
+compressOverLimit()
+  assertEq(
+    uploaded([("Content-Encoding", "gzip")], packed("x".repeat(1048577).utf8, Gzip)),
+    "413 the decompressed body is over the limit of 1048576 bytes",
+  )
+
+@test("a body within the limit reaches the handler decompressed")
+compressWithinLimit()
+  assertEq(
+    uploaded([("Content-Encoding", "gzip")], packed("x".repeat(1048576).utf8, Gzip)),
+    "200 received 1048576 bytes",
+  )
+
+@test("a coding the middleware does not have is refused 415, quoting it")
+compressUnknownCoding()
+  val response = compiled(app).handle(
+    ServerRequest("POST", "/api/upload", [("Content-Encoding", "br")], "x".utf8)
+  )
+  assertEq(
+    s"${response.status} ${response.text.trim} ${response.header("Accept-Encoding")}",
+    "415 the content coding `br` is not supported Some(gzip, deflate)",
+  )
+
+@test("more than one coding is refused 415, quoting them")
+compressTwoCodings()
+  assertEq(
+    uploaded([("Content-Encoding", "gzip, gzip")], "x".utf8),
+    "415 more than one content coding, `gzip, gzip`, is not supported",
+  )
+
+@test("a request refusing identity and accepting neither coding is refused 406")
+compressNotAcceptable()
+  val refused = asked(compiled(app), "GET", "/api/report", [("Accept-Encoding", "br, identity;q=0")])
+  assertEq(
+    s"${refused.status} ${refused.text.trim}",
+    "406 the request accepts neither gzip nor deflate, and refuses an uncompressed response",
+  )

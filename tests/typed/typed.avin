@@ -66,7 +66,7 @@ data MemberId(n: long) derives PathParam
 
 impl FromParam for MemberId
   static parse(text: string) -> Option[MemberId] =
-    text.toLongOption().filter(n -> n >= 1).map(n -> MemberId(n))
+    text.toLongOption.filter(n -> n >= 1).map(n -> MemberId(n))
   static kind() -> string = "a member's number"
 
 impl ParamType for MemberId
@@ -211,7 +211,7 @@ typedHeaderOfTheServer()
 typedNotAHeaderName()
   assertEq(
     problemsOf(router().get("/odd", (s: Spaced) -> "odd")),
-    "the route GET `/odd` does not fit its handler: the field `odd` of `Spaced` reads `Not A Header`, which is not a header name",
+    "the route GET `/odd` does not fit its handler: the field `odd` of `Spaced` reads `not a header`, which is not a header name",
   )
 
 @test("the typed-handlers page's own types: a path input, a query choice and a header")

@@ -12,7 +12,7 @@ responses that carry a coding of their own.
 
 ```hocon
 dependencies {
-  compress { git = "github.com/turbineserver/compress", version = "0.0.4" }
+  compress { git = "github.com/turbineserver/compress", version = "0.0.5" }
 }
 ```
 
@@ -80,8 +80,21 @@ a strong `ETag` made weak. A streamed response stays streamed, each write compre
 once, so server-sent events still arrive one by one.
 
 **Request bodies.** A buffered body in `gzip`, `x-gzip` or `deflate` is decompressed whole within
-`maxDecodedBytes`; a corrupt one is answered `400`, one past the limit `413`, and any other coding
-`415`, the handler not called.
+`maxDecodedBytes`; a corrupt or truncated one is answered `400`, one past the limit `413`, and any
+other coding, or more than one, `415` with `Accept-Encoding: gzip, deflate`, the handler not called.
+
+**Refusals.** Every refusal is rendered by the router's [error format](/guide/errors/), its reason the
+error's detail, so under `plainErrors` the body says why:
+
+| Status | Body under `plainErrors` |
+|---|---|
+| `400` | `the body does not decompress` |
+| `406` | `the request accepts neither gzip nor deflate, and refuses an uncompressed response` |
+| `413` | `the decompressed body is over the limit of 1048576 bytes` |
+| `415` | ``the content coding `br` is not supported`` |
+| `415` | ``more than one content coding, `gzip, gzip`, is not supported`` |
+
+A `415` quotes what the client sent, so an error format that writes HTML or JSON escapes the detail.
 
 ## Where it applies
 

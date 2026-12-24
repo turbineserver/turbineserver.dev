@@ -204,7 +204,7 @@ data MemberId(n: long) derives PathParam
 
 impl FromParam for MemberId
   static parse(text: string) -> Option[MemberId] =
-    text.toLongOption().filter(n -> n >= 1).map(n -> MemberId(n))
+    text.toLongOption.filter(n -> n >= 1).map(n -> MemberId(n))
   static kind() -> string = "a member's number"
 
 impl ParamType for MemberId

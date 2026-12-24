@@ -2,6 +2,7 @@ module tests.errors
 
 // The errors page's examples, verbatim: `?` on a query parameter, an error format with a middleware
 // answering through `errorResponse`, mounted under a root with none, and the default plain format.
+import avin.html.escapeHtml
 import avin.net.http.{Response, ServerRequest}
 
 import dev.turbineserver.turbine.{
@@ -111,3 +112,25 @@ errorsAllow()
     s"${plain.status} ${plain.text.trim} ${plain.header("Allow")}",
     "405 Method Not Allowed Some(GET, HEAD)",
   )
+
+// Errors as a small HTML page, the detail escaped where there is one.
+val htmlErrors: ErrorFormat = (e, _) ->
+  val said = if e.detail == "" then "" else s"<p>${escapeHtml(e.detail)}</p>"
+  Response.html(e.status, s"<h1>${e.status}</h1>$said")
+
+@test("the errors page's HTML format escapes the server's reason, and leaves it out where there is none")
+errorsServerReasonEscaped()
+  val table = compiled(router().errorFormat(htmlErrors))
+  val tooLong = table.errorPage(414, "the target /<b> is too long")
+  assertEq(s"${tooLong.status} ${tooLong.text}", "414 <h1>414</h1><p>the target /&lt;b&gt; is too long</p>")
+  assertEq(table.errorPage(408, "").text, "<h1>408</h1>")
+  assertEq(
+    table.errorPage(400, "a \"quoted\" & 'odd' header").text,
+    "<h1>400</h1><p>a &quot;quoted&quot; &amp; &#39;odd&#39; header</p>",
+  )
+
+@test("plainErrors sends the server's reason as the body, and the reason phrase where there is none")
+errorsPlainServerReason()
+  val table = compiled(router().get("/", _ -> Response.text(200, "ok")))
+  assertEq(table.errorPage(413, "the body is over the limit of 8 bytes").text.trim, "the body is over the limit of 8 bytes")
+  assertEq(table.errorPage(408, "").text.trim, "Request Timeout")

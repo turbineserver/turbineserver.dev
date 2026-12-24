@@ -145,7 +145,7 @@ configurationEdges()
   )
   assert(config.load[Settings]("/nonexistent/app.hocon", env = "APP", optional = true).isErr)
   assertEq(
-    config.load[Settings]("/nonexistent/app.hocon", env = "APP").err.get.toString(),
+    config.load[Settings]("/nonexistent/app.hocon", env = "APP").err.get.toString,
     "/nonexistent/app.hocon: the file does not exist",
   )
 

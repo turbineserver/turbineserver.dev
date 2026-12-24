@@ -11,11 +11,11 @@ detail attaches a `Problem` to its error.
 
 ```hocon
 dependencies {
-  problem-json { git = "github.com/turbineserver/problem-json", version = "0.0.2" }
+  problem-json { git = "github.com/turbineserver/problem-json", version = "0.0.3" }
 }
 ```
 
-It needs turbine 0.0.15 or later.
+It needs turbine 0.0.24 or later.
 
 Source: [github.com/turbineserver/problem-json](https://github.com/turbineserver/problem-json).
 
@@ -43,6 +43,17 @@ val api = router
 The errors turbine makes itself come out the same way: a `404` or `405` of the table, a parameter that
 does not read as its type, a body over the server's limit, and the `500` of a handler that traps, which
 never shows the trap's message. So do the bodies [json-body](/addons/json-body/) refuses.
+
+The server's own answers, made before a route has the request, are problems too, and the server's
+reason is their `detail`. A body over a limit of 4 bytes is answered `413` with
+
+```json
+{"title":"Content Too Large","status":413,"detail":"the body is over the limit of 4 bytes"}
+```
+
+The reason may hold text the client sent. Like every string in the document, it is escaped as JSON, so
+quotes, backslashes and control characters can never end the string or break the document. The `500`
+of a trap has no detail.
 
 ## Problems with a type
 
@@ -107,7 +118,7 @@ A second argument is the error's detail. A problem with a type of its own lists 
 | `type` | the problem's type URI; left out where there is none, which the RFC reads as `about:blank` |
 | `title` | the problem's title; without one, the status's reason phrase, unless the problem has a type of its own |
 | `status` | the response's status, always |
-| `detail` | the error's detail, left out where it is empty |
+| `detail` | the error's detail, which for an answer the server makes itself is the server's reason; left out where it is empty |
 | `instance` | the problem's instance, left out where there is none |
 | others | the extension members, in the order they were added |
 

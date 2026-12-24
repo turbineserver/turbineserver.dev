@@ -147,6 +147,24 @@ buffered body past `maxBodyBytes`, `table.serve` renders in the root's format. T
 is that rendering, for [serving](/guide/serving/#error-pages) `handle` with the engine's `serve`
 directly.
 
+The server's reason for such an answer, a phrase for the client like `the body is over the limit of 8
+bytes`, is the error's `detail`, so `plainErrors` sends it as the body. It may hold text the client
+sent, so a format writing HTML or JSON escapes the detail as it escapes any text. The `500` of a trap
+has no detail.
+
+```avin
+import avin.html.escapeHtml
+
+// Errors as a small HTML page, the detail escaped where there is one.
+val htmlErrors: ErrorFormat = (e, _) ->
+  val said = if e.detail == "" then "" else s"<p>${escapeHtml(e.detail)}</p>"
+  Response.html(e.status, s"<h1>${e.status}</h1>$said")
+```
+
+With `router().errorFormat(htmlErrors)` compiled to `table`, `table.errorPage(414, "the target /<b>
+is too long")` answers `<h1>414</h1><p>the target /&lt;b&gt; is too long</p>`, and
+`table.errorPage(408, "")` answers `<h1>408</h1>`.
+
 ## Other formats
 
 The [problem-json](/addons/problem-json/) add-on is an `ErrorFormat` rendering errors as RFC 9457's

@@ -2,8 +2,11 @@ module tests.access_log
 
 // The access-log page's example, verbatim: the `/api` scope logged and given request ids, `/health`
 // not.
+import avin.log.{Logger, Sink, Text}
 import avin.net.http.{Response, ServerRequest}
-import dev.turbineserver.access_log.accessLog
+import avin.threads.{Atomic, Mutex}
+import avin.time.{Duration, Instant}
+import dev.turbineserver.access_log.{accessLog, JsonLines, PlainLines}
 import dev.turbineserver.turbine.{get, put, router, scope, use}
 import tests.{asked, compiled}
 
@@ -36,3 +39,54 @@ accessLogPage()
   assertEq(asked(table, "GET", "/api/itemz", []).status, 404)
   assert(asked(table, "GET", "/api/itemz", []).header("X-Request-Id").isDefined)
   assertEq(asked(table, "GET", "/health", []).header("X-Request-Id"), None)
+
+// The lines written to it, in the order written.
+class Kept(): Sendable
+  val lines = Mutex(Vector.empty[string]())
+  add(line: string) = _ = lines.update(v -> v :+ line)
+  all -> Vector[string] = lines.get()
+
+// A clock starting at zero and moving 1.5 ms each time it is read.
+ticking() -> @sendable () -> Duration
+  val now = Atomic(long(0))
+  () -> Duration(now.add(1500))
+
+// The line each form writes for a `GET` of `target` answered by the route `route`: plain, JSON, and
+// the record of a text logger from its level on.
+linesFor(target: string, route: string) -> Vector[string]
+  val kept = Kept()
+  val request = ServerRequest("GET", target, route = Some(route))
+  val logger = Logger(format = Text, sink = Sink(line -> kept.add(line)), clock = () -> Instant(0))
+  val forms = Vector(
+    accessLog(line -> kept.add(line), PlainLines, ticking(), () -> "x"),
+    accessLog(line -> kept.add(line), JsonLines, ticking(), () -> "x"),
+    accessLog(logger, ticking(), () -> "x"),
+  )
+  for form in forms
+    _ = form(_ -> Response.text(200, "ok"))(request)
+  val all = kept.all
+  Vector(all(0), all(1), all(2).slice(all(2).indexOf("INFO"), all(2).byteLength).trim)
+
+@test("the access-log page: a space, a percent sign, a new line and a direction override in each form")
+accessLogEscaped()
+  assertEq(
+    linesFor("/a%20b%25c%0A%E2%80%AE", "/r\n"),
+    [
+      "GET /a%20b%25c%0A%E2%80%AE 200 2 1.5ms id=x remote=- route=/r%0A",
+      "{\"id\":\"x\",\"method\":\"GET\",\"path\":\"/a b%c\\n\\u202E\",\"status\":200,\"bytes\":2,\"micros\":1500,\"remote\":null,\"route\":\"/r\\n\"}",
+      "INFO  request id=x method=GET path=/a%20b%25c%0A%E2%80%AE status=200 bytes=2 micros=1500 route=/r%0A",
+    ],
+  )
+
+@test("the access-log page: `%20` sent as `%2520` is logged `%2520`, and letters beyond ASCII as they are")
+accessLogPercentAndBeyondAscii()
+  assertEq(linesFor("/%2520", "/r")(0), "GET /%2520 200 2 1.5ms id=x remote=- route=/r")
+  assertEq(linesFor("/caf%C3%A9", "/r")(0), "GET /café 200 2 1.5ms id=x remote=- route=/r")
+  assertEq(linesFor("/%D7%A9", "/r")(1), "{\"id\":\"x\",\"method\":\"GET\",\"path\":\"/ש\",\"status\":200,\"bytes\":2,\"micros\":1500,\"remote\":null,\"route\":\"/r\"}")
+
+@test("the access-log page: C1 controls, line separators and direction marks are escaped")
+accessLogOtherEscapes()
+  assertEq(linesFor("/%C2%85", "/r")(0), "GET /%C2%85 200 2 1.5ms id=x remote=- route=/r")
+  assertEq(linesFor("/%E2%80%A8", "/r")(1), "{\"id\":\"x\",\"method\":\"GET\",\"path\":\"/\\u2028\",\"status\":200,\"bytes\":2,\"micros\":1500,\"remote\":null,\"route\":\"/r\"}")
+  assertEq(linesFor("/%E2%81%A6", "/r")(0), "GET /%E2%81%A6 200 2 1.5ms id=x remote=- route=/r")
+  assertEq(linesFor("/%E2%80%8F", "/r")(0), "GET /%E2%80%8F 200 2 1.5ms id=x remote=- route=/r")
