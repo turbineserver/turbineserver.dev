@@ -33,7 +33,7 @@ Each add-on's dependency line goes in the project's `avin.hocon` beside turbine'
 
 ```hocon
 dependencies {
-  turbine { git = "github.com/turbineserver/turbine", version = "0.0.24" }
+  turbine { git = "github.com/turbineserver/turbine", version = "0.0.25" }
   cors { git = "github.com/turbineserver/cors", version = "0.0.5" }
 }
 ```

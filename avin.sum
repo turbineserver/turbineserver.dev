@@ -57,3 +57,4 @@ github.com/avin-lang/config v0.0.3 sha256:8217b9ea0213d24adfe17d780e9b64e6185dbc
 github.com/avin-lang/hocon v0.0.3 sha256:d4ced482c0763e3b614cb1453f065dbf1933febc66b336b0400f1c3af78f1739
 github.com/turbineserver/compress v0.0.5 sha256:0b09cdfa08c6e1941d079bc674f40bdd1c11c7b3224042645907783b283433c8
 github.com/terndb/terndb-avin v0.0.3 sha256:ff381d224a26577430faaca49f7e780a677033e12c6d7729921c0d15cf158c81
+github.com/turbineserver/turbine v0.0.25 sha256:ee1fd16d1cdd78b39905aa5642fd53ad4f521d464e93a7524f3b3ad378dc47e5
