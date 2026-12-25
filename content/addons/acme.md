@@ -12,7 +12,7 @@ for a program that wants to ask for certificates itself.
 
 ```hocon
 dependencies {
-  acme { git = "github.com/turbineserver/acme", version = "0.0.4" }
+  acme { git = "github.com/turbineserver/acme", version = "0.0.6" }
 }
 ```
 

@@ -2,7 +2,7 @@ module tests.access_log
 
 // The access-log page's example, verbatim: the `/api` scope logged and given request ids, `/health`
 // not.
-import avin.log.{Logger, Sink, Text}
+import avin.log.{Json, Logger, Sink, Text}
 import avin.net.http.{Response, ServerRequest}
 import avin.threads.{Atomic, Mutex}
 import avin.time.{Duration, Instant}
@@ -96,3 +96,54 @@ accessLogOtherEscapes()
   )
   assertEq(linesFor("/%E2%81%A6", "/r")(0), "GET /%E2%81%A6 200 2 1.5ms id=x remote=- route=/r")
   assertEq(linesFor("/%E2%80%8F", "/r")(0), "GET /%E2%80%8F 200 2 1.5ms id=x remote=- route=/r")
+
+// Every line of the shop's log names the service and the path the shop is mounted at.
+val shopLog = Logger(format = Json, fields = [("service", "shop"), ("path", "/shop")])
+
+val shop = router
+  scope("/shop")
+    use(accessLog(shopLog))
+    get("/items", items)
+
+// The line a logger of `format` carrying `fields`, its clock at the epoch, writes for a `GET` of
+// `target` from `127.0.0.1` answered by `items` through the route `/shop/items`.
+loggedLine(format: avin.log.Format, fields: Vector[(string, Any)], target: string) -> string
+  val kept = Kept()
+  val logger =
+    Logger(format = format, sink = Sink(line -> kept.add(line)), clock = () -> Instant(0), fields = fields)
+  val request =
+    ServerRequest("GET", target, remote = Some("127.0.0.1"), route = Some("/shop/items"))
+  _ = accessLog(logger, ticking(), () -> "x")(items)(request)
+  kept.all(0)
+
+@test("the access-log page's shop app compiles")
+accessLogShopCompiles()
+  assert(shop.compile().isOk)
+
+@test("the access-log page: the logger's `path` keeps its name, and the request's is written `path_2`")
+accessLogLoggerKeyTaken()
+  assertEq(
+    loggedLine(Json, [("service", "shop"), ("path", "/shop")], "/shop/items"),
+    "{\"time\":\"1970-01-01T00:00:00Z\",\"level\":\"info\",\"message\":\"request\",\"service\":\"shop\",\"path\":\"/shop\",\"id\":\"x\",\"method\":\"GET\",\"path_2\":\"/shop/items\",\"status\":200,\"bytes\":9,\"micros\":1500,\"remote\":\"127.0.0.1\",\"route\":\"/shop/items\"}\n",
+  )
+
+@test("the access-log page: logger fields named `time`, `level` and `message` are written with `_2`")
+accessLogLineKeysTaken()
+  val fields: Vector[(string, Any)] = [("time", "t"), ("level", "l"), ("message", "m")]
+  assert(
+    loggedLine(Json, fields, "/shop/items")
+      .startsWith("{\"time\":\"1970-01-01T00:00:00Z\",\"level\":\"info\",\"message\":\"request\",\"time_2\":\"t\",\"level_2\":\"l\",\"message_2\":\"m\",\"id\":\"x\","),
+  )
+
+@test("the access-log page: a text logger writes a repeated key each time")
+accessLogTextKeysRepeated()
+  assert(
+    loggedLine(Text, [("path", "/shop")], "/shop/items")
+      .contains(" INFO  request path=/shop id=x method=GET path=/shop/items status=200 "),
+  )
+
+@test("the access-log page: a percent sign and a backslash are escaped once through a logger, and a text logger quotes a value holding `=`")
+accessLogEscapedOnceThroughLogger()
+  assert(loggedLine(Json, [], "/k=%25%5C").contains(",\"path\":\"/k=%25%5C\","))
+  assert(loggedLine(Text, [], "/k=%25%5C").contains(" path=\"/k=%25%5C\" "))
+  assert(loggedLine(Text, [], "/k%25%5C").contains(" path=/k%25%5C "))

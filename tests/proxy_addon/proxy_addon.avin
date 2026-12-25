@@ -147,3 +147,72 @@ proxyEncodedOnce()
   defer front.shutdown()
   assert(http.get(urlOf(front) + "/api/caf%C3%A9").ok.get.text.startsWith("a /caf%C3%A9 "))
   assert(http.get(urlOf(front) + "/api/a%2Fb%25c").ok.get.text.startsWith("a /a%2Fb%25c "))
+
+// The billing service asks for the user `shop` and the password `p@ss`.
+val billing = ReverseProxy(["http://shop:p%40ss@10.0.0.8:8080"], stripPrefix = "/billing")
+
+// The `Authorization` that the user `shop` with the password `p@ss` sends.
+val ShopBasic: string = "Basic c2hvcDpwQHNz"
+
+// An upstream answering `401` unless asked with `expected` as its `Authorization`, `/health`
+// included, and otherwise answering the `Authorization` it was sent.
+guarded(expected: string) -> TcpServer
+  http.serve(
+    "127.0.0.1",
+    0,
+    (r: ServerRequest) ->
+      val sent = r.header("Authorization").getOrElse("-")
+      if sent != expected then Response.text(401, s"refused $sent")
+      else Response.text(200, sent),
+  ).ok.get
+
+// The page's app over a proxy to `upstream`, served.
+servedOver(upstream: string) -> TcpServer =
+  shaped(ReverseProxy([upstream], stripPrefix = "/api")).compile().ok.get.serve("127.0.0.1", 0).ok.get
+
+@test("the proxy page: `available` shows the billing upstream's user name and password as `***`")
+proxyPageHidesPassword()
+  assertEq(billing.available, ["http://***@10.0.0.8:8080"])
+  assertEq(billing.upstreams, ["http://shop:p%40ss@10.0.0.8:8080"])
+
+@test("the proxy page: the decoded user name and password reach the upstream, replacing the client's `Authorization`")
+proxyAuthenticates()
+  val up = guarded(ShopBasic)
+  defer up.shutdown()
+  val front = servedOver(urlOf(up).replace("http://", "http://shop:p%40ss@"))
+  defer front.shutdown()
+  assertEq(http.get(urlOf(front) + "/api/x").ok.get.text, ShopBasic)
+  val mine = [("Authorization", "Bearer client")]
+  assertEq(http.get(urlOf(front) + "/api/x", mine).ok.get.text, ShopBasic)
+
+@test("the proxy page: an upstream whose URL has no password gets the client's `Authorization`")
+proxyForwardsClientAuthorization()
+  val up = guarded("Bearer client")
+  defer up.shutdown()
+  val front = servedOver(urlOf(up))
+  defer front.shutdown()
+  val mine = [("Authorization", "Bearer client")]
+  assertEq(http.get(urlOf(front) + "/api/x", mine).ok.get.text, "Bearer client")
+
+@test("the proxy page: a health check authenticates, and an upstream refusing it is passed over")
+proxyHealthCheckAuthenticates()
+  val good = guarded(ShopBasic)
+  defer good.shutdown()
+  val bad = guarded("Basic other")
+  defer bad.shutdown()
+  val check = HealthCheck("/health", seconds(60))
+  val withPassword = (s: TcpServer) -> urlOf(s).replace("http://", "http://shop:p%40ss@")
+  val proxy = ReverseProxy([withPassword(good), withPassword(bad)], healthCheck = Some(check))
+  defer _ = proxy.stop()
+  proxy.checkAll(check)
+  assertEq(proxy.available, [s"http://***@127.0.0.1:${good.port()}"])
+
+@test(should_trap: "the upstream `http://***@h` has a `:` in its user name")
+proxyColonInUserName()
+  _ = ReverseProxy(["http://a%3An:s3cret@h"])
+
+@test(
+    should_trap: "the upstream `http://***@h` has a control character in its user name or password"
+)
+proxyControlInPassword()
+  _ = ReverseProxy(["http://ann:s3%0Acret@h"])

@@ -11,7 +11,7 @@ one failing its check until it passes again.
 
 ```hocon
 dependencies {
-  proxy { git = "github.com/turbineserver/proxy", version = "0.0.6" }
+  proxy { git = "github.com/turbineserver/proxy", version = "0.0.7" }
 }
 ```
 
@@ -51,6 +51,28 @@ main()
 Here `/api/users/7?full=1` reaches an upstream as `/users/7?full=1`, the two upstreams taking turns,
 and `/api` itself as `/`. An upstream URL may carry a path of its own, `http://10.0.0.5:8080/app`,
 which goes before the request's. For a single route, `api.handler` is the handler alone.
+
+## Upstreams that ask for a password
+
+A user name and password in an upstream's URL are sent to that upstream as `Authorization: Basic`
+with every request, an upgrade and a health check included. They replace any `Authorization` the
+client sent; to an upstream whose URL has none, the client's goes on as it was. Both are
+percent-decoded, so write `@` in a password as `%40`, `/` as `%2F`, `?` as `%3F`, `#` as `%23` and
+`%` as `%25`:
+
+```avin
+// The billing service asks for the user `shop` and the password `p@ss`.
+val billing = ReverseProxy(["http://shop:p%40ss@10.0.0.8:8080"], stripPrefix = "/billing")
+```
+
+They are never shown: `available` lists this upstream as `http://***@10.0.0.8:8080`, the message of a
+trap naming the URL has `***` in their place too, and no error answered to a client names an
+upstream. The `upstreams` the proxy was made with are kept as given, passwords included, so print
+`available` rather than those.
+
+A URL whose user name holds a `:`, or whose user name or password holds a control character once
+decoded, is refused when the proxy is made, with a trap such as
+``the upstream `http://***@h` has a `:` in its user name``.
 
 ## What is forwarded
 
@@ -129,7 +151,8 @@ Only a refused connection sends a request to another upstream, since none of its
 
 Each answer is a turbine `StatusError`, rendered by the `errorFormat` in scope as every error of the
 application is. The defaults are a `timeout` of 30 seconds, a `connectTimeout` of 5 and a `cooldown`
-of 10. `available` lists the upstreams not being passed over now.
+of 10. `available` lists the upstreams not being passed over now, as given but for their passwords,
+shown as `***`.
 
 ## Long polls and event streams
 

@@ -12,8 +12,8 @@ from [json-body](/addons/json-body/)'s `Json[T]` and its other reply types.
 
 ```hocon
 dependencies {
-  openapi { git = "github.com/turbineserver/openapi", version = "0.0.5" }
-  json-body { git = "github.com/turbineserver/json-body", version = "0.0.9" }
+  openapi { git = "github.com/turbineserver/openapi", version = "0.0.6" }
+  json-body { git = "github.com/turbineserver/json-body", version = "0.0.10" }
   json { git = "github.com/avin-lang/json", version = "0.0.11" }
 }
 ```

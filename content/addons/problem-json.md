@@ -11,7 +11,7 @@ detail attaches a `Problem` to its error.
 
 ```hocon
 dependencies {
-  problem-json { git = "github.com/turbineserver/problem-json", version = "0.0.3" }
+  problem-json { git = "github.com/turbineserver/problem-json", version = "0.0.4" }
 }
 ```
 

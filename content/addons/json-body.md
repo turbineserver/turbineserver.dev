@@ -12,7 +12,7 @@ the statuses `201` and `202`.
 
 ```hocon
 dependencies {
-  json-body { git = "github.com/turbineserver/json-body", version = "0.0.9" }
+  json-body { git = "github.com/turbineserver/json-body", version = "0.0.10" }
   json { git = "github.com/avin-lang/json", version = "0.0.11" }
 }
 ```

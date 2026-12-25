@@ -10,7 +10,7 @@ answered it. Each request is given an id, which the handler reads and the client
 
 ```hocon
 dependencies {
-  access-log { git = "github.com/turbineserver/access-log", version = "0.0.6" }
+  access-log { git = "github.com/turbineserver/access-log", version = "0.0.7" }
 }
 ```
 
@@ -108,6 +108,37 @@ known left out, after the logger's own fields and in the logger's format. The va
 `path`, `remote` and `route` are escaped as in a plain line, whatever the logger's format: a path
 holding a space reaches the logger as `%20`, a new line as `%0A` and a percent sign as `%25`. It takes
 `clock` and `ids` as above.
+
+An escaped value holds nothing the logger's format escapes in turn, so it is escaped once, in both
+formats: a percent sign is written `%25` and a backslash `%5C`, in a JSON line as in a text one. A text
+logger puts quotes around a value holding `=`, its characters unchanged: `path="/k=v"`. The logger's
+message and its own fields are written as the logger writes them.
+
+In a JSON line no key is written twice. A field of the logger, its own or a child's, named like one
+of the record's keeps its name, and the record's is written with `_2` after it, or the next free
+number. A logger field named `time`, `level` or `message`, which every line has, is itself written
+`time_2`, `level_2` or `message_2`:
+
+```avin
+import avin.log.{Json, Logger}
+
+// Every line of the shop's log names the service and the path the shop is mounted at.
+val shopLog = Logger(format = Json, fields = [("service", "shop"), ("path", "/shop")])
+
+val shop = router
+  scope("/shop")
+    use(accessLog(shopLog))
+    get("/items", items)
+```
+
+`GET /shop/items` writes
+
+```text
+{"time":"…","level":"info","message":"request","service":"shop","path":"/shop","id":"5f0c…e1","method":"GET","path_2":"/shop/items","status":200,"bytes":9,"micros":180,"remote":"127.0.0.1","route":"/shop/items"}
+```
+
+A text logger writes each key as it is, a repeated one each time. Fields named other than the
+record's keep what reads the lines simple.
 
 ## The request id
 
