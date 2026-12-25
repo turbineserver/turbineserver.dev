@@ -154,9 +154,10 @@ byToken(r: ServerRequest) -> Response =
 
 @test("the errors page: a handler trapping on a missing map key keeps the token it looked up out of the 500, in any format")
 errorsMissingKeyTrap()
-  val client = TestClient.served(compiled(
-    router().get("/plain", byToken).mount("/api", router().errorFormat(oneLine).get("/me", byToken))
-  ))
+  val client = TestClient.served(compiled(router().get("/plain", byToken).mount(
+    "/api",
+    router().errorFormat(oneLine).get("/me", byToken),
+  )))
   defer client.close()
   val plain = client.request("GET", "/plain").header("X-Token", "s3cret-token").send()
   assertEq(plain.status, 500)

@@ -261,7 +261,13 @@ jsonBodyRefusedEdges()
 jsonBodyNestedInvariant()
   val table = compiled(router().post("/shelves", (s: Json[Shelf]) -> s.value.name))
   assertEq(
-    sent(table, "POST", "/shelves", "application/json", "{\"name\":\"a\",\"span\":{\"lo\":3,\"hi\":2}}"),
+    sent(
+      table,
+      "POST",
+      "/shelves",
+      "application/json",
+      "{\"name\":\"a\",\"span\":{\"lo\":3,\"hi\":2}}",
+    ),
     "400 invalid JSON body: invariant of Span failed: `lo <= hi`; `lo` was 3, `hi` was 2 at span (line 1, column 34)",
   )
 

@@ -48,31 +48,58 @@ healthPage()
 
 // The page's invariants: `check` and `health` trap on a broken rule, and so does building a `Check`
 // or a `Health` directly, the report naming the type.
-@test("the health page: `Check(\"\", ...)` traps with the report the page shows", should_trap: "invariant of Check failed: a check named \"\": a name is at least one character")
+@test(
+    "the health page: `Check(\"\", ...)` traps with the report the page shows",
+    should_trap: "invariant of Check failed: a check named \"\": a name is at least one character",
+)
 constructedEmptyName()
   _ = Check("", () -> Ok(()))
 
-@test("the health page: a `Check` whose name holds a control character traps", should_trap: "invariant of Check failed: a check's name holds a control character")
+@test(
+    "the health page: a `Check` whose name holds a control character traps",
+    should_trap: "invariant of Check failed: a check's name holds a control character",
+)
 constructedControlName()
   _ = Check("db\tmain", () -> Ok(()))
 
-@test("the health page: a `Check` with a timeout of zero traps", should_trap: "invariant of Check failed: a check with a timeout of 0s: it is more than zero")
+@test(
+    "the health page: a `Check` with a timeout of zero traps",
+    should_trap: "invariant of Check failed: a check with a timeout of 0s: it is more than zero",
+)
 constructedZeroTimeout()
   _ = Check("db", () -> Ok(()), millis(0))
 
-@test("the health page: a `Check` with a timeout below zero traps", should_trap: "invariant of Check failed")
+@test(
+    "the health page: a `Check` with a timeout below zero traps",
+    should_trap: "invariant of Check failed",
+)
 constructedNegativeTimeout()
   _ = Check("db", () -> Ok(()), millis(-1))
 
-@test("the health page: `check` traps on an empty name as the constructor does", should_trap: "a check named \"\": a name is at least one character")
+@test(
+    "the health page: `check` traps on an empty name as the constructor does",
+    should_trap: "a check named \"\": a name is at least one character",
+)
 madeEmptyName()
   _ = check("", () -> Ok(()))
 
-@test("the health page: a `Health` built with a path not beginning with `/` traps", should_trap: "invariant of Health failed: a live path of `alive`: it begins with `/`")
+@test(
+    "the health page: a `Health` built with a path not beginning with `/` traps",
+    should_trap: "invariant of Health failed: a live path of `alive`: it begins with `/`",
+)
 constructedLivePath()
-  _ = Health(Vector.empty[Check](), Vector.empty[Check](), lifecycle(signals = []), "alive", "/readyz")
+  _ = Health(
+    Vector.empty[Check](),
+    Vector.empty[Check](),
+    lifecycle(signals = []),
+    "alive",
+    "/readyz",
+  )
 
-@test("the health page: `health` traps on a ready path not beginning with `/`", should_trap: "a ready path of `ready`: it begins with `/`")
+@test(
+    "the health page: `health` traps on a ready path not beginning with `/`",
+    should_trap: "a ready path of `ready`: it begins with `/`",
+)
 madeReadyPath()
   _ = health(lifecycle(signals = []), readyPath = "ready")
 

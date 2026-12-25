@@ -252,15 +252,24 @@ proxyControlInPassword()
 proxyHealthCheckPath()
   _ = HealthCheck("health", seconds(5))
 
-@test("the proxy page: a `HealthCheck` with an interval of zero traps", should_trap: "invariant of HealthCheck failed: a health check's interval is more than zero")
+@test(
+    "the proxy page: a `HealthCheck` with an interval of zero traps",
+    should_trap: "invariant of HealthCheck failed: a health check's interval is more than zero",
+)
 proxyHealthCheckZeroInterval()
   _ = HealthCheck("/health", Duration.Zero)
 
-@test("the proxy page: a `HealthCheck` with an interval below zero traps", should_trap: "a health check's interval is more than zero")
+@test(
+    "the proxy page: a `HealthCheck` with an interval below zero traps",
+    should_trap: "a health check's interval is more than zero",
+)
 proxyHealthCheckNegativeInterval()
   _ = HealthCheck("/health", millis(-1))
 
-@test("the proxy page: a `HealthCheck` with a timeout of zero traps", should_trap: "invariant of HealthCheck failed: a health check's timeout is more than zero")
+@test(
+    "the proxy page: a `HealthCheck` with a timeout of zero traps",
+    should_trap: "invariant of HealthCheck failed: a health check's timeout is more than zero",
+)
 proxyHealthCheckZeroTimeout()
   _ = HealthCheck("/health", seconds(5), timeout = Duration.Zero)
 
