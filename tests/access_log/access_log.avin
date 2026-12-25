@@ -67,7 +67,9 @@ linesFor(target: string, route: string) -> Vector[string]
   val all = kept.all
   Vector(all(0), all(1), all(2).slice(all(2).indexOf("INFO"), all(2).byteLength).trim)
 
-@test("the access-log page: a space, a percent sign, a new line and a direction override in each form")
+@test(
+  "the access-log page: a space, a percent sign, a new line and a direction override in each form"
+)
 accessLogEscaped()
   assertEq(
     linesFor("/a%20b%25c%0A%E2%80%AE", "/r\n"),
@@ -110,7 +112,12 @@ val shop = router
 loggedLine(format: avin.log.Format, fields: Vector[(string, Any)], target: string) -> string
   val kept = Kept()
   val logger =
-    Logger(format = format, sink = Sink(line -> kept.add(line)), clock = () -> Instant(0), fields = fields)
+    Logger(
+      format = format,
+      sink = Sink(line -> kept.add(line)),
+      clock = () -> Instant(0),
+      fields = fields,
+    )
   val request =
     ServerRequest("GET", target, remote = Some("127.0.0.1"), route = Some("/shop/items"))
   _ = accessLog(logger, ticking(), () -> "x")(items)(request)
@@ -120,27 +127,31 @@ loggedLine(format: avin.log.Format, fields: Vector[(string, Any)], target: strin
 accessLogShopCompiles()
   assert(shop.compile().isOk)
 
-@test("the access-log page: the logger's `path` keeps its name, and the request's is written `path_2`")
+@test(
+  "the access-log page: the logger's `path` keeps its name, and the request's is written `path_2`"
+)
 accessLogLoggerKeyTaken()
   assertEq(
     loggedLine(Json, [("service", "shop"), ("path", "/shop")], "/shop/items"),
     "{\"time\":\"1970-01-01T00:00:00Z\",\"level\":\"info\",\"message\":\"request\",\"service\":\"shop\",\"path\":\"/shop\",\"id\":\"x\",\"method\":\"GET\",\"path_2\":\"/shop/items\",\"status\":200,\"bytes\":9,\"micros\":1500,\"remote\":\"127.0.0.1\",\"route\":\"/shop/items\"}\n",
   )
 
-@test("the access-log page: logger fields named `time`, `level` and `message` are written with `_2`")
+@test(
+  "the access-log page: logger fields named `time`, `level` and `message` are written with `_2`"
+)
 accessLogLineKeysTaken()
   val fields: Vector[(string, Any)] = [("time", "t"), ("level", "l"), ("message", "m")]
-  assert(
-    loggedLine(Json, fields, "/shop/items")
-      .startsWith("{\"time\":\"1970-01-01T00:00:00Z\",\"level\":\"info\",\"message\":\"request\",\"time_2\":\"t\",\"level_2\":\"l\",\"message_2\":\"m\",\"id\":\"x\","),
-  )
+  assert(loggedLine(
+    Json,
+    fields,
+    "/shop/items",
+  ).startsWith("{\"time\":\"1970-01-01T00:00:00Z\",\"level\":\"info\",\"message\":\"request\",\"time_2\":\"t\",\"level_2\":\"l\",\"message_2\":\"m\",\"id\":\"x\","))
 
 @test("the access-log page: a text logger writes a repeated key each time")
 accessLogTextKeysRepeated()
-  assert(
-    loggedLine(Text, [("path", "/shop")], "/shop/items")
-      .contains(" INFO  request path=/shop id=x method=GET path=/shop/items status=200 "),
-  )
+  assert(loggedLine(Text, [("path", "/shop")], "/shop/items").contains(
+    " INFO  request path=/shop id=x method=GET path=/shop/items status=200 "
+  ))
 
 @test("the access-log page: a percent sign and a backslash are escaped once through a logger, and a text logger quotes a value holding `=`")
 accessLogEscapedOnceThroughLogger()

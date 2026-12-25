@@ -138,7 +138,9 @@ private textOf(url: string, headers: Vector[(string, string)] = []) -> string
   val response = Client(maxRedirects = 0).get(url, headers).ok.get
   s"${response.status} ${response.text.trim}"
 
-@test("the page's settings file reads, with staging off and the servers on every address unless set")
+@test(
+  "the page's settings file reads, with staging off and the servers on every address unless set"
+)
 settingsFile()
   val settings = config.parse[Settings](file(), "app.hocon", "APP").ok.get
   assertEq(settings.name, "example.com")

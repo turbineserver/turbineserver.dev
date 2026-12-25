@@ -117,7 +117,9 @@ val htmlErrors: ErrorFormat = (e, _) ->
   val said = if e.detail == "" then "" else s"<p>${escapeHtml(e.detail)}</p>"
   Response.html(e.status, s"<h1>${e.status}</h1>$said")
 
-@test("the errors page's HTML format escapes the server's reason, and leaves it out where there is none")
+@test(
+  "the errors page's HTML format escapes the server's reason, and leaves it out where there is none"
+)
 errorsServerReasonEscaped()
   val table = compiled(router().errorFormat(htmlErrors))
   val tooLong = table.errorPage(414, "the target /<b> is too long")
@@ -131,7 +133,9 @@ errorsServerReasonEscaped()
     "<h1>400</h1><p>a &quot;quoted&quot; &amp; &#39;odd&#39; header</p>",
   )
 
-@test("plainErrors sends the server's reason as the body, and the reason phrase where there is none")
+@test(
+  "plainErrors sends the server's reason as the body, and the reason phrase where there is none"
+)
 errorsPlainServerReason()
   val table = compiled(router().get("/", _ -> Response.text(200, "ok")))
   assertEq(

@@ -55,16 +55,21 @@ closedUrl() -> string
 pageCompiles()
   assert(app.compile().isOk)
 
-@test("`/api` is stripped, the upstreams take turns, and the client's `X-Forwarded-For` is replaced")
+@test(
+  "`/api` is stripped, the upstreams take turns, and the client's `X-Forwarded-For` is replaced"
+)
 proxyStripsAndRotates()
   val a = upstream("a")
   defer a.shutdown()
   val b = upstream("b")
   defer b.shutdown()
-  val front = shaped(ReverseProxy(
-    [urlOf(a), urlOf(b)],
-    stripPrefix = "/api",
-  )).compile().ok.get.serve("127.0.0.1", 0).ok.get
+  val front = shaped(ReverseProxy([urlOf(a), urlOf(b)], stripPrefix = "/api"))
+    .compile()
+    .ok
+    .get
+    .serve("127.0.0.1", 0)
+    .ok
+    .get
   defer front.shutdown()
   val base = urlOf(front)
   val first = http.get(base + "/api/users/7?full=1").ok.get.text
@@ -77,21 +82,29 @@ proxyStripsAndRotates()
   val spoofed = http.get(base + "/api/x", [("X-Forwarded-For", "6.6.6.6")]).ok.get.text
   assert(not spoofed.contains("6.6.6.6"))
 
-@test("an upstream that refuses is passed over for the next, and with none left the answer is `502`")
+@test(
+  "an upstream that refuses is passed over for the next, and with none left the answer is `502`"
+)
 proxyRefused()
   val a = upstream("a")
   defer a.shutdown()
-  val one = shaped(ReverseProxy(
-    [closedUrl(), urlOf(a)],
-    stripPrefix = "/api",
-  )).compile().ok.get.serve("127.0.0.1", 0).ok.get
+  val one = shaped(ReverseProxy([closedUrl(), urlOf(a)], stripPrefix = "/api"))
+    .compile()
+    .ok
+    .get
+    .serve("127.0.0.1", 0)
+    .ok
+    .get
   defer one.shutdown()
   assert(http.get(urlOf(one) + "/api/x").ok.get.text.startsWith("a "))
   assert(http.get(urlOf(one) + "/api/x").ok.get.text.startsWith("a "))
-  val none = shaped(ReverseProxy(
-    [closedUrl()],
-    stripPrefix = "/api",
-  )).compile().ok.get.serve("127.0.0.1", 0).ok.get
+  val none = shaped(ReverseProxy([closedUrl()], stripPrefix = "/api"))
+    .compile()
+    .ok
+    .get
+    .serve("127.0.0.1", 0)
+    .ok
+    .get
   defer none.shutdown()
   assertEq(http.get(urlOf(none) + "/api/x").ok.get.status, 502)
 
@@ -121,29 +134,38 @@ holding(held: Duration) -> TcpServer
 proxyLongPoll()
   val up = holding(millis(600))
   defer up.shutdown()
-  val short = shaped(ReverseProxy(
-    [urlOf(up)],
-    stripPrefix = "/api",
-    timeout = millis(200),
-  )).compile().ok.get.serve("127.0.0.1", 0).ok.get
+  val short = shaped(ReverseProxy([urlOf(up)], stripPrefix = "/api", timeout = millis(200)))
+    .compile()
+    .ok
+    .get
+    .serve("127.0.0.1", 0)
+    .ok
+    .get
   defer short.shutdown()
   assertEq(http.get(urlOf(short) + "/api/wait").ok.get.status, 504)
-  val unbounded = shaped(ReverseProxy(
-    [urlOf(up)],
-    stripPrefix = "/api",
-    timeout = Duration.Zero,
-  )).compile().ok.get.serve("127.0.0.1", 0).ok.get
+  val unbounded = shaped(ReverseProxy([urlOf(up)], stripPrefix = "/api", timeout = Duration.Zero))
+    .compile()
+    .ok
+    .get
+    .serve("127.0.0.1", 0)
+    .ok
+    .get
   defer unbounded.shutdown()
   assertEq(http.get(urlOf(unbounded) + "/api/wait").ok.get.text, "late")
 
-@test("characters beyond ASCII reach the upstream percent-encoded once, and a client's escape as it was")
+@test(
+  "characters beyond ASCII reach the upstream percent-encoded once, and a client's escape as it was"
+)
 proxyEncodedOnce()
   val a = upstream("a")
   defer a.shutdown()
-  val front = shaped(ReverseProxy(
-    [urlOf(a)],
-    stripPrefix = "/api",
-  )).compile().ok.get.serve("127.0.0.1", 0).ok.get
+  val front = shaped(ReverseProxy([urlOf(a)], stripPrefix = "/api"))
+    .compile()
+    .ok
+    .get
+    .serve("127.0.0.1", 0)
+    .ok
+    .get
   defer front.shutdown()
   assert(http.get(urlOf(front) + "/api/caf%C3%A9").ok.get.text.startsWith("a /caf%C3%A9 "))
   assert(http.get(urlOf(front) + "/api/a%2Fb%25c").ok.get.text.startsWith("a /a%2Fb%25c "))
@@ -168,7 +190,13 @@ guarded(expected: string) -> TcpServer
 
 // The page's app over a proxy to `upstream`, served.
 servedOver(upstream: string) -> TcpServer =
-  shaped(ReverseProxy([upstream], stripPrefix = "/api")).compile().ok.get.serve("127.0.0.1", 0).ok.get
+  shaped(ReverseProxy([upstream], stripPrefix = "/api"))
+    .compile()
+    .ok
+    .get
+    .serve("127.0.0.1", 0)
+    .ok
+    .get
 
 @test("the proxy page: `available` shows the billing upstream's user name and password as `***`")
 proxyPageHidesPassword()

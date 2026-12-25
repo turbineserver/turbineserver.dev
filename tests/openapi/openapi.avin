@@ -332,7 +332,9 @@ data Ledger(balance: BigInt, opened: Date, note: Option[Option[string]]) derives
 val ledgers = router
   post("/ledgers", (l: Json[Ledger]) -> l.value.opened.toString)
 
-@test("the openapi page's ledger: a BigInt an integer, a Date a dated string, a nested Option optional")
+@test(
+  "the openapi page's ledger: a BigInt an integer, a Date a dated string, a nested Option optional"
+)
 openapiFieldSchemas()
   val d = made(openapi.document(ledgers, Info("Ledgers", "1.0.0")))
   val ledger = d("components")("schemas")("tests.openapi.Ledger")

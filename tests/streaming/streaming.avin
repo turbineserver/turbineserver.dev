@@ -67,7 +67,9 @@ bodyStreamInputs()
   assertEq(over(uploads, "POST", "/sizes", "twelve bytes"), "200 12 bytes None")
   assertEq(over(notes, "PUT", "/notes/7", "abc"), "200 7: 3 bytes None")
 
-@test("the endpoints that stream are listed, a request the table answers 404 or 405 is not streamed")
+@test(
+  "the endpoints that stream are listed, a request the table answers 404 or 405 is not streamed"
+)
 streamedEndpoints()
   assertEq(streamed, ["PUT /files/:name", "POST /sizes"])
   val table = compiled(uploads)

@@ -47,7 +47,9 @@ private shown(r: Result[Settings, config.ConfigError]) -> string = r match
   Ok(settings) -> s"${settings.host}:${settings.port} ${settings.database} ${settings.grace}"
   Err(e) -> s"$e"
 
-@test("a file and a password variable make the settings, the defaults filling what the file leaves out")
+@test(
+  "a file and a password variable make the settings, the defaults filling what the file leaves out"
+)
 configurationFile()
   val r = config.parse[Settings](file(), "app.hocon", "APP", {"APP_DATABASE_PASSWORD": "hunter2"})
   assertEq(shown(r), "0.0.0.0:8080 Database(postgres://db/app, <secret>, 4) 10s")
@@ -85,7 +87,9 @@ configurationPasswordFile()
   assertEq(r.ok.get.database.password.reveal, "from-a-file")
   assertEq(shown(r), "0.0.0.0:8080 Database(postgres://db/app, <secret>, 4) 10s")
 
-@test("both the password variable and its file variable is a problem, and the password is never shown")
+@test(
+  "both the password variable and its file variable is a problem, and the password is never shown"
+)
 configurationBothPasswords()
   val r = config.parse[Settings](
     file(),

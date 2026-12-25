@@ -68,7 +68,9 @@ resourcesServe()
   assert(not db.isOpen())
   assert(not catalogue.isOpen())
 
-@test("a resource opened after another reads it by get, and both are closed in reverse after stopping")
+@test(
+  "a resource opened after another reads it by get, and both are closed in reverse after stopping"
+)
 resourcesOrder()
   val (db, catalogue) = shop()
   assert(db.start().isOk)

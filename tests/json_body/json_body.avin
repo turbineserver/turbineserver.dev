@@ -199,13 +199,9 @@ jsonBodyFormattedRefusals()
     sent(table, "POST", "/users", "application/json", ada),
     "201 {\"id\":1,\"name\":\"Ada\"}",
   )
-  assert(sent(
-    table,
-    "POST",
-    "/users",
-    "application/json",
-    "",
-  ).startsWith("400 {\"title\":\"Bad Request\",\"status\":400,"))
+  assert(sent(table, "POST", "/users", "application/json", "").startsWith(
+    "400 {\"title\":\"Bad Request\",\"status\":400,"
+  ))
 
 // A change to a profile: a nickname left out is kept, and a `null` one is removed.
 data ProfileChange(nickname: Option[Option[string]]) derives JsonDecoder

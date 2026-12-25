@@ -64,7 +64,9 @@ rateLimitProxied()
   assertEq(from("203.0.113.1"), 429)
   assertEq(from("203.0.113.2"), 200)
 
-@test("the rate-limit page's 429 is rendered by the router's error format, and keeps its Retry-After")
+@test(
+  "the rate-limit page's 429 is rendered by the router's error format, and keeps its Retry-After"
+)
 rateLimitErrorFormat()
   val table = compiled(limited)
   for _ in 1..10
