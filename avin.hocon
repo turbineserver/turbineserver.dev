@@ -2,24 +2,24 @@ package {
   name = "turbineserver-docs"
   version = "0.0.1"
   description = "The documentation site of turbine and its add-ons, every example on it compiled and checked by a test"
-  avin = "0.0.83"
+  avin = "0.0.84"
 }
 
 dependencies {
-  turbine { git = "github.com/turbineserver/turbine", version = "0.0.26" }
-  cors { git = "github.com/turbineserver/cors", version = "0.0.6" }
-  health { git = "github.com/turbineserver/health", version = "0.0.7" }
-  access-log { git = "github.com/turbineserver/access-log", version = "0.0.7" }
-  static { git = "github.com/turbineserver/static", version = "0.0.6" }
-  compress { git = "github.com/turbineserver/compress", version = "0.0.6" }
-  metrics { git = "github.com/turbineserver/metrics", version = "0.0.6" }
-  rate-limit { git = "github.com/turbineserver/rate-limit", version = "0.0.6" }
-  proxy { git = "github.com/turbineserver/proxy", version = "0.0.7" }
-  acme { git = "github.com/turbineserver/acme", version = "0.0.6" }
-  json-body { git = "github.com/turbineserver/json-body", version = "0.0.10" }
-  openapi { git = "github.com/turbineserver/openapi", version = "0.0.6" }
-  problem-json { git = "github.com/turbineserver/problem-json", version = "0.0.4" }
+  turbine { git = "github.com/turbineserver/turbine", version = "0.0.27" }
+  cors { git = "github.com/turbineserver/cors", version = "0.0.7" }
+  health { git = "github.com/turbineserver/health", version = "0.0.8" }
+  access-log { git = "github.com/turbineserver/access-log", version = "0.0.8" }
+  static { git = "github.com/turbineserver/static", version = "0.0.7" }
+  compress { git = "github.com/turbineserver/compress", version = "0.0.7" }
+  metrics { git = "github.com/turbineserver/metrics", version = "0.0.7" }
+  rate-limit { git = "github.com/turbineserver/rate-limit", version = "0.0.7" }
+  proxy { git = "github.com/turbineserver/proxy", version = "0.0.8" }
+  acme { git = "github.com/turbineserver/acme", version = "0.0.7" }
+  json-body { git = "github.com/turbineserver/json-body", version = "0.0.11" }
+  openapi { git = "github.com/turbineserver/openapi", version = "0.0.7" }
+  problem-json { git = "github.com/turbineserver/problem-json", version = "0.0.5" }
   terndb { git = "github.com/terndb/terndb-avin", version = "0.0.3" }
   config { git = "github.com/avin-lang/config", version = "0.0.3" }
-  json { git = "github.com/avin-lang/json", version = "0.0.11" }
+  json { git = "github.com/avin-lang/json", version = "0.0.13" }
 }

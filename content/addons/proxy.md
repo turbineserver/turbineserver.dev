@@ -11,7 +11,7 @@ one failing its check until it passes again.
 
 ```hocon
 dependencies {
-  proxy { git = "github.com/turbineserver/proxy", version = "0.0.7" }
+  proxy { git = "github.com/turbineserver/proxy", version = "0.0.8" }
 }
 ```
 
@@ -180,3 +180,8 @@ also ends any cooldown. A `ReverseProxy` is a turbine `Service`: given to the
 [lifecycle](/guide/lifecycle/), as above, it checks every upstream once before the server listens,
 then every interval until the lifecycle stops it. Without a health check its start does nothing and
 its stop closes the connections it keeps.
+
+A `HealthCheck` holds its rules as invariants: one whose path does not begin with `/`, or whose
+interval or timeout is not more than zero, traps when it is made, so
+`HealthCheck("health", seconds(5))` stops with
+`` invariant of HealthCheck failed: a health check's path `health` begins with `/` ``.

@@ -12,7 +12,7 @@ not ready again as soon as it begins to drain.
 
 ```hocon
 dependencies {
-  health { git = "github.com/turbineserver/health", version = "0.0.7" }
+  health { git = "github.com/turbineserver/health", version = "0.0.8" }
 }
 ```
 
@@ -87,7 +87,11 @@ the checks, listed as `[-] ready failed: draining`, naming its state.
 | `readyPath` | `"/readyz"` | The readiness route's pattern. |
 
 `check(name, probe, timeout = seconds(2))` makes a check: `probe` answers `Ok(())` where all is well
-or `Err(reason)`, and runs on a thread of its own each time the route is asked. A `Health` may be
+or `Err(reason)`, and runs on a thread of its own each time the route is asked. An empty name, a
+name holding a control character, or a timeout of zero or less traps, as a `health` path not
+beginning with `/` does. `Check` and `Health` hold these rules as invariants, so building one
+directly traps the same way: `Check("", () -> Ok(()))` stops with
+`` invariant of Check failed: a check named "": a name is at least one character ``. A `Health` may be
 shared between threads: `live(request)` and `ready(request)` are the two handlers, for an
 application that declares the routes itself. Readiness is read from the lifecycle on each request;
 stopping a server, draining it and the signals that begin the drain are the

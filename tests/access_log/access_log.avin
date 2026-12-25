@@ -8,6 +8,7 @@ import avin.threads.{Atomic, Mutex}
 import avin.time.{Duration, Instant}
 import dev.turbineserver.access_log.{accessLog, JsonLines, PlainLines}
 import dev.turbineserver.turbine.{get, put, router, scope, use}
+import dev.turbineserver.turbine.testing.TestClient
 import tests.{asked, compiled}
 
 items(r: ServerRequest) -> Response = Response.text(200, "the items")
@@ -158,3 +159,26 @@ accessLogEscapedOnceThroughLogger()
   assert(loggedLine(Json, [], "/k=%25%5C").contains(",\"path\":\"/k=%25%5C\","))
   assert(loggedLine(Text, [], "/k=%25%5C").contains(" path=\"/k=%25%5C\" "))
   assert(loggedLine(Text, [], "/k%25%5C").contains(" path=/k%25%5C "))
+
+// The account named by the request's `X-Token`, looked up in a map that may not hold it.
+val accounts = {"known-token": "ada"}
+
+byToken(r: ServerRequest) -> Response =
+  Response.text(200, accounts(r.header("X-Token").getOrElse("")))
+
+@test("the access-log page: a handler trapping on a missing map key is logged 500, the token it looked up in neither the line nor the response")
+accessLogMissingKeyTrap()
+  for form in [PlainLines, JsonLines]
+    val kept = Kept()
+    val app = router
+      use(accessLog(line -> kept.add(line), form, ids = () -> "x"))
+      get("/me", byToken)
+    val client = TestClient.served(compiled(app))
+    val answered = client.request("GET", "/me").header("X-Token", "s3cret-token").send()
+    client.close()
+    assertEq(answered.status, 500)
+    assert(not answered.text.contains("s3cret"), answered.text)
+    assertEq(kept.all.length, 1)
+    assert(kept.all(0).contains("500"), kept.all(0))
+    assert(not kept.all(0).contains("s3cret"), kept.all(0))
+    assert(not kept.all(0).contains("key not found"), kept.all(0))

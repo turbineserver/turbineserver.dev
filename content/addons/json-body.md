@@ -12,8 +12,8 @@ the statuses `201` and `202`.
 
 ```hocon
 dependencies {
-  json-body { git = "github.com/turbineserver/json-body", version = "0.0.10" }
-  json { git = "github.com/avin-lang/json", version = "0.0.11" }
+  json-body { git = "github.com/turbineserver/json-body", version = "0.0.11" }
+  json { git = "github.com/avin-lang/json", version = "0.0.13" }
 }
 ```
 
@@ -60,6 +60,7 @@ is answered without reaching the handler where:
 | has an empty body | `400`, `invalid JSON body: the body is empty` |
 | has a body that is not JSON | `400`, saying what was found and its `line` and `column` |
 | has a JSON body that is not a `T`: a field of the wrong type, a missing field, a value of the wrong shape | `400`, saying what is wrong, with the `path` to the value at fault and its `line` and `column` |
+| has a JSON body holding a value its type refuses: a field of a ranged or predicate type outside it, an object breaking its type's `invariant` | `400`, saying why, with the `path` to the value at fault and its `line` and `column` |
 
 **JSON's `Content-Type`** is `application/json`, or any `application/…+json` type
 (`application/merge-patch+json`, `application/vnd.example+json`), with any parameters and without
@@ -87,6 +88,38 @@ val formatted = router
 ```
 
 A JSON reply is not an error and no format touches it.
+
+**A value its type refuses is a `400` like any other, never a trap**, and so never a `500`. A body is
+decoded into its types as they are declared, so a field of a ranged or predicate type outside it, and
+an object whose fields break an `invariant` of its type, are decoding errors at their place, and the
+handler is never reached with a value its types do not allow:
+
+```avin
+type Pages = int within 1..5000
+
+type Title = string where not self.isEmpty
+
+data NewBook(title: Title, pages: Pages) derives JsonDecoder
+
+data Span(lo: int, hi: int) derives JsonDecoder
+  invariant lo <= hi
+
+val library = router
+  post("/books", (b: Json[NewBook]) -> s"${b.value.title}, ${b.value.pages} pages")
+  post("/spans", (s: Json[Span]) -> s"${s.value.lo} to ${s.value.hi}")
+```
+
+A `POST /books` of `{"title":"t","pages":0}`, one of `{"title":"","pages":9}`, and a `POST /spans`
+of `{"lo":3,"hi":2}` are answered `400`, in the default format:
+
+```text
+invalid JSON body: 0 is out of range for Pages (1..5000) at pages (line 1, column 22)
+invalid JSON body: the value is not a Title (not self.isEmpty) at title (line 1, column 10)
+invalid JSON body: invariant of Span failed: `lo <= hi`; `lo` was 3, `hi` was 2 (line 1, column 15)
+```
+
+An invariant is the object's, so its error has the object's path and the position of its closing
+brace; at the top of the body it has no path.
 
 Fields are read in any order, and a key no field has is skipped; a field absent from the body takes
 its default, or `None` for an `Option`. An `Option[Option[A]]` field, as a partial update has, tells
@@ -230,9 +263,12 @@ val writes = create.answers(0).content.get.value[JsonSchema]().get
 `create.answers(0).status` is `Some(201)`, `reads.toJson()` the JSON Schema (draft 2020-12) of a
 `NewUser` body, and `writes.toJson()` that of the `User` answered. Each type is a named definition, so
 a nested type is referred to and a recursive one ends at a reference to itself; a key renamed with
-`@JsonKey` is under its JSON name. `requestContent[T]()` and `replyContent[T]()`, of the module
-`dev.turbineserver.json_body`, are the two `Content`s, for an input or a reply of a program's own that
-reads or answers JSON, and `jsonAnswers[T](status)` a reply's whole description.
+`@JsonKey` is under its JSON name. The schemas are the json package's, so a field of a ranged or
+predicate type is described as its base type (a `Pages` above as an `int`, with an `int`'s minimum
+and maximum), without its range or rule, and an `invariant` is not described. `requestContent[T]()`
+and `replyContent[T]()`, of the module `dev.turbineserver.json_body`, are the two `Content`s, for an
+input or a reply of a program's own that reads or answers JSON, and `jsonAnswers[T](status)` a
+reply's whole description.
 
 The `415` and `400` a body is refused with are not described: like the `400` of a path parameter that
 does not read, they are errors any route reading a body may answer, and the description leaves them

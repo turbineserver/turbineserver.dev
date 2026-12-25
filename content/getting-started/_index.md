@@ -40,7 +40,7 @@ or write the line in `avin.hocon` yourself:
 
 ```hocon
 dependencies {
-  turbine { git = "github.com/turbineserver/turbine", version = "0.0.26" }
+  turbine { git = "github.com/turbineserver/turbine", version = "0.0.27" }
 }
 ```
 

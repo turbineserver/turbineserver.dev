@@ -11,7 +11,7 @@ gauges and histograms beside them.
 
 ```hocon
 dependencies {
-  metrics { git = "github.com/turbineserver/metrics", version = "0.0.6" }
+  metrics { git = "github.com/turbineserver/metrics", version = "0.0.7" }
 }
 ```
 

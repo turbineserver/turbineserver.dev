@@ -131,10 +131,11 @@ or of every route matching the path, and where several routers stand there, only
 ## Traps
 
 A trap is answered `500` in the route's format, whether the handler traps or a middleware covering it,
-before or after calling it. The trap's message is never sent: it is the server's to log. The `500` is
-rendered before any failure observer runs, so a middleware's `onFailed` observer sees it as the
-response so far. A format that itself traps while rendering is passed over, and the client still gets
-a `500`.
+before or after calling it. The trap's message is never sent: it is the server's to log. So a handler
+trapping on a missing map key, whose report shows the key, keeps a key it took from a header or a
+token out of the `500`. The `500` is rendered before any failure observer runs, so a middleware's
+`onFailed` observer sees it as the response so far. A format that itself traps while rendering is
+passed over, and the client still gets a `500`.
 
 A streamed body whose read fails in the handler or a middleware is answered in the route's format too:
 `413` over the reader's limit, `408` too slow, `400` malformed.

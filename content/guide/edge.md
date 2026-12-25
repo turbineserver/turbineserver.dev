@@ -12,14 +12,14 @@ The program depends on turbine and these add-ons, and on Avin's `config` package
 
 ```hocon
 dependencies {
-  turbine { git = "github.com/turbineserver/turbine", version = "0.0.26" }
-  acme { git = "github.com/turbineserver/acme", version = "0.0.6" }
-  static { git = "github.com/turbineserver/static", version = "0.0.6" }
-  compress { git = "github.com/turbineserver/compress", version = "0.0.6" }
-  proxy { git = "github.com/turbineserver/proxy", version = "0.0.7" }
-  health { git = "github.com/turbineserver/health", version = "0.0.7" }
-  access-log { git = "github.com/turbineserver/access-log", version = "0.0.7" }
-  rate-limit { git = "github.com/turbineserver/rate-limit", version = "0.0.6" }
+  turbine { git = "github.com/turbineserver/turbine", version = "0.0.27" }
+  acme { git = "github.com/turbineserver/acme", version = "0.0.7" }
+  static { git = "github.com/turbineserver/static", version = "0.0.7" }
+  compress { git = "github.com/turbineserver/compress", version = "0.0.7" }
+  proxy { git = "github.com/turbineserver/proxy", version = "0.0.8" }
+  health { git = "github.com/turbineserver/health", version = "0.0.8" }
+  access-log { git = "github.com/turbineserver/access-log", version = "0.0.8" }
+  rate-limit { git = "github.com/turbineserver/rate-limit", version = "0.0.7" }
   config { git = "github.com/avin-lang/config", version = "0.0.3" }
 }
 ```

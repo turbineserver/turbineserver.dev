@@ -203,6 +203,79 @@ jsonBodyFormattedRefusals()
     "400 {\"title\":\"Bad Request\",\"status\":400,"
   ))
 
+type Pages = int within 1..5000
+
+type Title = string where not self.isEmpty
+
+data NewBook(title: Title, pages: Pages) derives JsonDecoder
+
+data Span(lo: int, hi: int) derives JsonDecoder
+  invariant lo <= hi
+
+val library = router
+  post("/books", (b: Json[NewBook]) -> s"${b.value.title}, ${b.value.pages} pages")
+  post("/spans", (s: Json[Span]) -> s"${s.value.lo} to ${s.value.hi}")
+
+@test("the json-body page's ranged, predicate and invariant bodies are answered 400 with the page's bodies")
+jsonBodyRefusedValues()
+  val table = compiled(library)
+  assertEq(
+    sent(table, "POST", "/books", "application/json", "{\"title\":\"t\",\"pages\":0}"),
+    "400 invalid JSON body: 0 is out of range for Pages (1..5000) at pages (line 1, column 22)",
+  )
+  assertEq(
+    sent(table, "POST", "/books", "application/json", "{\"title\":\"\",\"pages\":9}"),
+    "400 invalid JSON body: the value is not a Title (not self.isEmpty) at title (line 1, column 10)",
+  )
+  assertEq(
+    sent(table, "POST", "/spans", "application/json", "{\"lo\":3,\"hi\":2}"),
+    "400 invalid JSON body: invariant of Span failed: `lo <= hi`; `lo` was 3, `hi` was 2 (line 1, column 15)",
+  )
+
+@test("the json-body page's ranged and predicate bodies inside them, and at their bounds, reach the handler")
+jsonBodyAcceptedValues()
+  val table = compiled(library)
+  assertEq(
+    sent(table, "POST", "/books", "application/json", "{\"title\":\"t\",\"pages\":1}"),
+    "200 t, 1 pages",
+  )
+  assertEq(
+    sent(table, "POST", "/books", "application/json", "{\"title\":\"Dune\",\"pages\":5000}"),
+    "200 Dune, 5000 pages",
+  )
+  assertEq(sent(table, "POST", "/spans", "application/json", "{\"lo\":2,\"hi\":2}"), "200 2 to 2")
+
+@test("the json-body page: one past a range's top is a 400 too, and a field of the wrong type keeps its own message")
+jsonBodyRefusedEdges()
+  val table = compiled(library)
+  assertEq(
+    sent(table, "POST", "/books", "application/json", "{\"title\":\"t\",\"pages\":5001}"),
+    "400 invalid JSON body: 5001 is out of range for Pages (1..5000) at pages (line 1, column 22)",
+  )
+  assertEq(
+    sent(table, "POST", "/books", "application/json", "{\"title\":\"t\",\"pages\":\"9\"}"),
+    "400 invalid JSON body: expected a number, found a string at pages (line 1, column 22)",
+  )
+
+@test("the json-body page: a nested object breaking its invariant has the object's path")
+jsonBodyNestedInvariant()
+  val table = compiled(router().post("/shelves", (s: Json[Shelf]) -> s.value.name))
+  assertEq(
+    sent(table, "POST", "/shelves", "application/json", "{\"name\":\"a\",\"span\":{\"lo\":3,\"hi\":2}}"),
+    "400 invalid JSON body: invariant of Span failed: `lo <= hi`; `lo` was 3, `hi` was 2 at span (line 1, column 34)",
+  )
+
+data Shelf(name: string, span: Span) derives JsonDecoder
+
+val bookSchema = library.endpoints()(0).signature.get.body.get.contents(0).value[JsonSchema]().get
+
+@test("the json-body page: a ranged field is described as its base type, without its range")
+jsonBodyRangedDescribed()
+  val text = bookSchema.toJson().render
+  assert(text.contains("\"maximum\":2147483647"), text)
+  assert(text.contains("\"minimum\":-2147483648"), text)
+  assert(not text.contains("5000"), text)
+
 // A change to a profile: a nickname left out is kept, and a `null` one is removed.
 data ProfileChange(nickname: Option[Option[string]]) derives JsonDecoder
 

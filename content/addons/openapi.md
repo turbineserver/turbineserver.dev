@@ -12,9 +12,9 @@ from [json-body](/addons/json-body/)'s `Json[T]` and its other reply types.
 
 ```hocon
 dependencies {
-  openapi { git = "github.com/turbineserver/openapi", version = "0.0.6" }
-  json-body { git = "github.com/turbineserver/json-body", version = "0.0.10" }
-  json { git = "github.com/avin-lang/json", version = "0.0.11" }
+  openapi { git = "github.com/turbineserver/openapi", version = "0.0.7" }
+  json-body { git = "github.com/turbineserver/json-body", version = "0.0.11" }
+  json { git = "github.com/avin-lang/json", version = "0.0.13" }
 }
 ```
 
@@ -353,7 +353,8 @@ to the component:
   with the type's `minimum` and `maximum`, a `BigInt` an `integer` with neither, and a `Date`, an
   `Instant`, a `Uuid` or a `Url` a `string` of the format `date`, `date-time`, `uuid` or `iri`. An
   `Option` is what it holds or `null`, and so is an `Option` of an `Option`, whose field is never
-  required.
+  required. A field of a ranged or predicate type is described as its base type, without its range
+  or rule.
 - A type a body reads and a reply writes is described twice, since a decoder's objects may hold keys
   no field has and an encoder's may not, so it is two components: `app.Profile-Input` for the one read
   and `app.Profile-Output` for the one written, each referring to its own side's.
@@ -380,6 +381,22 @@ val ledgers = router
 In the component `app.Ledger`, `balance` is `{"type": "integer"}`, `opened` is
 `{"type": "string", "format": "date"}`, `note` is a `string` or `null`, and only `balance` and
 `opened` are required.
+
+```avin
+type Percent = int within 0..100
+
+type Code = string where not self.isEmpty
+
+data Discount(code: Code, percent: Percent) derives JsonDecoder
+
+val discounts = router
+  post("/discounts", (d: Json[Discount]) -> s"${d.value.code} takes ${d.value.percent}%")
+```
+
+In the component `app.Discount`, `percent` is an `integer` with an `int`'s `minimum` and `maximum`,
+not `0` and `100`, and `code` is `{"type": "string"}`. The document says less than the types do, but
+the body is still read as they are declared: a `percent` of `101` or an empty `code` is answered
+`400` by [json-body](/addons/json-body/#reading-a-body).
 
 The document is the same every time for the same routes: paths in the order of their templates, the
 operations of a path in the order OpenAPI lists them, components in the order of their names.

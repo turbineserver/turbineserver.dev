@@ -11,7 +11,7 @@ the limiter is given a key of its own, such as an API key header.
 
 ```hocon
 dependencies {
-  rate-limit { git = "github.com/turbineserver/rate-limit", version = "0.0.6" }
+  rate-limit { git = "github.com/turbineserver/rate-limit", version = "0.0.7" }
 }
 ```
 

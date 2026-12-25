@@ -9,6 +9,7 @@ import dev.turbineserver.turbine.{
   ErrorFormat, errorFormat, errorResponse, get, Middleware, mount, router, StatusError, use
 }
 
+import dev.turbineserver.turbine.testing.TestClient
 import tests.{asked, compiled, got}
 
 half(r: ServerRequest) -> Result[string, StatusError]
@@ -143,3 +144,25 @@ errorsPlainServerReason()
     "the body is over the limit of 8 bytes",
   )
   assertEq(table.errorPage(408, "").text.trim, "Request Timeout")
+
+// The account named by the request's `X-Token`, looked up in a map that may not hold it, so a token it
+// does not know traps with a report showing the token.
+val accounts = {"known-token": "ada"}
+
+byToken(r: ServerRequest) -> Response =
+  Response.text(200, accounts(r.header("X-Token").getOrElse("")))
+
+@test("the errors page: a handler trapping on a missing map key keeps the token it looked up out of the 500, in any format")
+errorsMissingKeyTrap()
+  val client = TestClient.served(compiled(
+    router().get("/plain", byToken).mount("/api", router().errorFormat(oneLine).get("/me", byToken))
+  ))
+  defer client.close()
+  val plain = client.request("GET", "/plain").header("X-Token", "s3cret-token").send()
+  assertEq(plain.status, 500)
+  assert(not plain.text.contains("s3cret"), plain.text)
+  assert(not plain.text.contains("key not found"), plain.text)
+  val api = client.request("GET", "/api/me").header("X-Token", "s3cret-token").send()
+  assertEq(s"${api.status} ${api.text}", "500 error 500: ")
+  val known = client.request("GET", "/plain").header("X-Token", "known-token").send()
+  assertEq(s"${known.status} ${known.text}", "200 ada")

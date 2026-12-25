@@ -19,7 +19,7 @@ import dev.turbineserver.turbine.{
 }
 
 import dev.turbineserver.turbine.testing.TestClient
-import tests.{compiled, got, problemsOf}
+import tests.{compiled, got, problemsOf, sent}
 
 data NewUser(name: string, email: string) derives JsonDecoder
 
@@ -345,6 +345,36 @@ openapiFieldSchemas()
     "{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]}",
   )
   assertEq(ledger("required").render, "[\"balance\",\"opened\"]")
+
+type Percent = int within 0..100
+
+type Code = string where not self.isEmpty
+
+data Discount(code: Code, percent: Percent) derives JsonDecoder
+
+val discounts = router
+  post("/discounts", (d: Json[Discount]) -> s"${d.value.code} takes ${d.value.percent}%")
+
+@test("the openapi page's discount: a ranged field is its base integer, a predicate field a plain string")
+openapiRangedFieldSchemas()
+  val d = made(openapi.document(discounts, Info("Discounts", "1.0.0")))
+  val discount = d("components")("schemas")("tests.openapi.Discount")
+  assertEq(
+    discount("properties")("percent").render,
+    "{\"type\":\"integer\",\"minimum\":-2147483648,\"maximum\":2147483647}",
+  )
+  assertEq(discount("properties")("code").render, "{\"type\":\"string\"}")
+  assertEq(discount("required").render, "[\"code\",\"percent\"]")
+
+@test("the openapi page's discount is still read as its types are declared: outside them a 400, at their bounds taken")
+openapiRangedFieldsRead()
+  val table = compiled(discounts)
+  val asked = (body: string) -> sent(table, "POST", "/discounts", "application/json", body)
+  assert(asked("{\"code\":\"A\",\"percent\":101}").startsWith("400 "))
+  assert(asked("{\"code\":\"A\",\"percent\":-1}").startsWith("400 "))
+  assert(asked("{\"code\":\"\",\"percent\":5}").startsWith("400 "))
+  assertEq(asked("{\"code\":\"A\",\"percent\":100}"), "200 A takes 100%")
+  assertEq(asked("{\"code\":\"A\",\"percent\":0}"), "200 A takes 0%")
 
 @test("the openapi page's host document, and the document outside every host")
 openapiHosts()

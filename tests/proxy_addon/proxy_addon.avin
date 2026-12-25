@@ -244,3 +244,26 @@ proxyColonInUserName()
 )
 proxyControlInPassword()
   _ = ReverseProxy(["http://ann:s3%0Acret@h"])
+
+@test(
+    "the proxy page: a `HealthCheck` whose path lacks its `/` traps with the report the page shows",
+    should_trap: "invariant of HealthCheck failed: a health check's path `health` begins with `/`",
+)
+proxyHealthCheckPath()
+  _ = HealthCheck("health", seconds(5))
+
+@test("the proxy page: a `HealthCheck` with an interval of zero traps", should_trap: "invariant of HealthCheck failed: a health check's interval is more than zero")
+proxyHealthCheckZeroInterval()
+  _ = HealthCheck("/health", Duration.Zero)
+
+@test("the proxy page: a `HealthCheck` with an interval below zero traps", should_trap: "a health check's interval is more than zero")
+proxyHealthCheckNegativeInterval()
+  _ = HealthCheck("/health", millis(-1))
+
+@test("the proxy page: a `HealthCheck` with a timeout of zero traps", should_trap: "invariant of HealthCheck failed: a health check's timeout is more than zero")
+proxyHealthCheckZeroTimeout()
+  _ = HealthCheck("/health", seconds(5), timeout = Duration.Zero)
+
+@test("the proxy page: a `HealthCheck` of `/`, one microsecond apart, is taken")
+proxyHealthCheckSmallest()
+  assertEq(HealthCheck("/", Duration(1), timeout = Duration(1)).path, "/")
